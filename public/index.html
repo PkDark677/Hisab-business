@@ -24,6 +24,7 @@
     <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M4 7h15m0 0-4-4m4 4-4 4M20 17H5m0 0 4 4m-4-4 4-4"/></symbol>
     <symbol id="i-other" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/></symbol>
     <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V5m0 14h17M8 15l3-4 3 2 5-7"/></symbol>
   </svg>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
   <div class="shell">
@@ -36,6 +37,7 @@
       <button class="tab active" data-page="home"><svg class="ui-icon"><use href="#i-home"/></svg><span>الرئيسية</span></button>
       <button class="tab" data-page="exchange"><svg class="ui-icon"><use href="#i-exchange"/></svg><span>صرف العملات</span></button>
       <button class="tab" data-page="history"><svg class="ui-icon"><use href="#i-list"/></svg><span>كل العمليات</span></button>
+      <button class="tab" data-page="insights"><svg class="ui-icon"><use href="#i-chart"/></svg><span>تحليلات العمل</span></button>
     </nav>
 
     <main>
@@ -76,6 +78,37 @@
           <label>ملاحظة (اختياري)<input id="exchangeNote" maxlength="500"></label>
           <button class="primary full" id="doExchange">حفظ عملية الصرف</button>
         </article>
+      </section>
+
+
+      <section id="insights" class="page">
+        <div class="page-title"><span class="eyebrow">أرقام وتقارير المحل</span><h2>تحليلات العمل</h2></div>
+        <article class="panel insights-lock" id="insightsLock">
+          <div class="panel-heading"><div><span class="eyebrow">قسم محمي</span><h3>🔐 أدخل كلمة مرور التقارير</h3></div></div>
+          <p class="muted">هذا القسم منفصل بكلمة مرور إضافية.</p>
+          <form id="insightsUnlockForm">
+            <label>كلمة المرور<input id="insightsPassword" type="password" autocomplete="current-password" required placeholder="أدخل كلمة المرور"></label>
+            <button class="primary full" type="submit">فتح التحليلات</button>
+          </form>
+        </article>
+        <div id="insightsContent" hidden>
+          <article class="panel">
+            <div class="panel-heading"><div><span class="eyebrow">الفترة المطلوبة</span><h3>تصفية حسب التاريخ</h3></div><button class="text-btn" type="button" id="insightsLockBtn">قفل التقارير</button></div>
+            <div class="filter-grid">
+              <label>من تاريخ<input id="insightsFrom" type="date"></label>
+              <label>إلى تاريخ<input id="insightsTo" type="date"></label>
+            </div>
+            <button class="primary full" type="button" id="loadInsights">تحديث التحليلات</button>
+          </article>
+          <div class="balance-grid insights-totals">
+            <article class="mini-card"><span>إجمالي المقبوضات — ل.س</span><strong id="insReceivedSyp">0</strong></article>
+            <article class="mini-card"><span>إجمالي المصروفات — ل.س</span><strong id="insSpentSyp">0</strong></article>
+            <article class="mini-card"><span>إجمالي المقبوضات — دولار</span><strong id="insReceivedUsd">0</strong></article>
+            <article class="mini-card"><span>إجمالي المصروفات — دولار</span><strong id="insSpentUsd">0</strong></article>
+          </div>
+          <article class="panel insights-panel"><h3>تفاصيل حسب نوع العملية</h3><div id="insightsCategories" class="insights-rows"></div></article>
+          <article class="panel insights-panel"><h3>مقارنة الأشهر</h3><div id="insightsMonths" class="insights-rows"></div></article>
+        </div>
       </section>
 
       <section id="history" class="page">
