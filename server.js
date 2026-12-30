@@ -327,10 +327,12 @@ app.get("/api/transactions/summary", async (req, res, next) => {
       effective AS (
         SELECT m.id,p.account,p.amount
         FROM matched m JOIN postings p ON p.transaction_id=m.id
-        WHERE p.account LIKE 'cash_%'
-           OR (p.account LIKE 'sham_%' AND NOT EXISTS(
-             SELECT 1 FROM postings pc WHERE pc.transaction_id=m.id AND pc.account LIKE 'cash_%'
-           ))
+        WHERE ($6='cash' AND p.account LIKE 'cash_%')
+           OR ($6='sham' AND p.account LIKE 'sham_%')
+           OR ($6='' AND (p.account LIKE 'cash_%'
+             OR (p.account LIKE 'sham_%' AND NOT EXISTS(
+               SELECT 1 FROM postings pc WHERE pc.transaction_id=m.id AND pc.account LIKE 'cash_%'
+             ))) )
       )
       SELECT COUNT(DISTINCT m.id)::int AS count,
         COALESCE(SUM(CASE WHEN e.account LIKE '%_syp' AND e.amount>0 THEN e.amount ELSE 0 END),0)::text AS in_syp,
