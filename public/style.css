@@ -149,3 +149,24 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;box
   .insight-row{align-items:flex-start;flex-direction:column;gap:8px}
   .insight-values{text-align:right}
 }
+
+
+/* Transaction search totals and safe command center */
+.search-totals{margin:14px 0;padding:16px;border:1px solid #b8e4c51a;border-radius:18px;background:radial-gradient(ellipse at 100% 0%,#a7d8b014,transparent 55%),linear-gradient(145deg,#ffffff10,#ffffff05);box-shadow:0 14px 35px #0002}
+.search-total-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.search-total-heading strong{font-size:14px}.search-total-heading small{color:var(--muted);font-size:11px}
+.search-total-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.search-total{display:flex;flex-direction:column;gap:7px;padding:12px;border:1px solid #ffffff10;border-radius:13px;background:#ffffff08;min-width:0}
+.search-total span{font-size:11px;color:var(--muted)}
+.search-total strong{font-size:clamp(15px,2vw,20px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.search-total.in strong{color:#a8dfb4}.search-total.out strong{color:#f0b38d}
+.command-panel{margin:18px 0}
+.command-panel .muted{font-size:12px;line-height:1.8;margin:0 0 12px}
+.command-preview{margin-top:12px;padding:14px;border:1px solid #e7ad7650;border-radius:14px;background:#d48b2910}
+.command-preview[hidden]{display:none!important}
+.command-preview ul{margin:10px 0;padding-inline-start:20px;color:var(--muted);font-size:12px;line-height:1.9}
+.command-warning{display:flex;flex-direction:column;gap:5px}
+.command-warning strong{color:#f0b38d}
+.command-warning span,.command-preview small{font-size:12px;color:var(--muted)}
+.command-preview .danger-btn{margin-top:12px}
+@media(max-width:700px){.search-total-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
