@@ -300,6 +300,71 @@ app.delete("/api/transactions/:id", async (req, res) => {
   } catch (e) { res.status(500).json({ error: "تعذر حذف العملية" }); }
 });
 
+
+app.get("/api/transactions/summary", async (req, res, next) => {
+  try {
+    const q=String(req.query.q||"").trim().slice(0,100);
+    const kind=String(req.query.kind||"").slice(0,40);
+    const from=req.query.from||null, to=req.query.to||null;
+    const currency=String(req.query.currency||"");
+    const wallet=String(req.query.wallet||"");
+    const min=req.query.min===""||req.query.min==null?null:Number(req.query.min);
+    const max=req.query.max===""||req.query.max==null?null:Number(req.query.max);
+    const result=await pool.query(`
+      WITH matched AS (
+        SELECT t.id FROM transactions t
+        LEFT JOIN postings p ON p.transaction_id=t.id
+        WHERE ($1='' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%')
+          AND ($2='' OR t.kind=$2)
+          AND ($3::date IS NULL OR t.created_at >= $3::date)
+          AND ($4::date IS NULL OR t.created_at < ($4::date + INTERVAL '1 day'))
+          AND ($5='' OR EXISTS(SELECT 1 FROM postings pc WHERE pc.transaction_id=t.id AND pc.account LIKE '%'||$5))
+          AND ($6='' OR EXISTS(SELECT 1 FROM postings pw WHERE pw.transaction_id=t.id AND pw.account LIKE $6||'_%'))
+        GROUP BY t.id
+        HAVING ($7::numeric IS NULL OR MAX(ABS(p.amount)) >= $7)
+           AND ($8::numeric IS NULL OR MAX(ABS(p.amount)) <= $8)
+      )
+      SELECT COUNT(DISTINCT t.id)::int AS count,
+        COALESCE(SUM(CASE WHEN p.account LIKE 'cash_%' AND p.account LIKE '%_syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_syp,
+        COALESCE(SUM(CASE WHEN p.account LIKE 'cash_%' AND p.account LIKE '%_syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_syp,
+        COALESCE(SUM(CASE WHEN p.account LIKE 'cash_%' AND p.account LIKE '%_usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_usd,
+        COALESCE(SUM(CASE WHEN p.account LIKE 'cash_%' AND p.account LIKE '%_usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_usd
+      FROM matched m JOIN transactions t ON t.id=m.id LEFT JOIN postings p ON p.transaction_id=t.id
+    `,[q,kind,from,to,currency,wallet,min,max]);
+    res.json(result.rows[0]);
+  } catch(e){next(e);}
+});
+
+app.get("/api/admin/delete-by-name/preview", async (req,res,next)=>{
+  try{
+    const name=String(req.query.name||"").trim().slice(0,120);
+    if(!name)return res.status(400).json({error:"أدخل الاسم أولاً."});
+    const result=await pool.query(
+      "SELECT id,kind,title,note,created_at FROM transactions WHERE LOWER(BTRIM(title))=LOWER(BTRIM($1)) ORDER BY created_at DESC LIMIT 100",
+      [name]
+    );
+    const count=await pool.query("SELECT COUNT(*)::int AS n FROM transactions WHERE LOWER(BTRIM(title))=LOWER(BTRIM($1))",[name]);
+    res.json({name,count:count.rows[0].n,transactions:result.rows});
+  }catch(e){next(e);}
+});
+
+app.post("/api/admin/delete-by-name", async (req,res,next)=>{
+  const client=await pool.connect();
+  try{
+    const name=String(req.body?.name||"").trim().slice(0,120);
+    if(!name)return res.status(400).json({error:"الاسم غير صالح."});
+    if(req.body?.confirmation!=="حذف")return res.status(400).json({error:"التأكيد غير صحيح."});
+    await client.query("BEGIN");
+    const result=await client.query(
+      "DELETE FROM transactions WHERE LOWER(BTRIM(title))=LOWER(BTRIM($1)) RETURNING id",
+      [name]
+    );
+    await client.query("COMMIT");
+    res.json({ok:true,deleted:result.rowCount});
+  }catch(e){await client.query("ROLLBACK");next(e);}
+  finally{client.release();}
+});
+
 app.get("/api/transactions", async (req, res, next) => {
   try {
     const q = String(req.query.q || "").slice(0,100);
