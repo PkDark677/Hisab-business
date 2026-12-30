@@ -125,7 +125,10 @@ $("resetData").onclick=async()=>{
  }catch(e){toast(e.message)}
 };
 $("addBtn").onclick=openNew;$("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
-$("transactionForm").onsubmit=saveTransaction;$("search").oninput=renderHistory;$("refresh").onclick=()=>window.addEventListener("resize",moveTabIndicator);\nrequestAnimationFrame(moveTabIndicator);\nload().then(()=>requestAnimationFrame(moveTabIndicator)).catch(e=>toast(e.message));
+$("transactionForm").onsubmit=saveTransaction;$("search").oninput=renderHistory;$("refresh").onclick=()=>load().then(()=>toast("تم التحديث")).catch(e=>toast(e.message));
+window.addEventListener("resize",moveTabIndicator);
+requestAnimationFrame(moveTabIndicator);
+load().then(()=>requestAnimationFrame(moveTabIndicator)).catch(e=>toast(e.message));
 $("saveRate").onclick=async()=>{try{await api("/api/settings/rate",{method:"PUT",body:JSON.stringify({usdToSypRate:Number($("usdToSypRate").value),sypToUsdRate:Number($("sypToUsdRate").value)})});state=await api("/api/bootstrap");renderBalances();toast("تم حفظ سعري الصرف")}catch(e){toast(e.message)}};
 function updateExchangeEstimate(){
  const settings=state?.settings||{};
