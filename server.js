@@ -326,7 +326,7 @@ app.get("/api/transactions/export.csv", async (_req, res, next) => {
       csvCell(row.account || ""),
       csvCell(row.amount ?? "", false)
     ]);
-    const csv = "\\uFEFF" + [headers.map(value => csvCell(value)), ...rows].map(row => row.join(",")).join("\\r\\n");
+    const csv = "\uFEFF" + [headers.map(value => csvCell(value)), ...rows].map(row => row.join(",")).join("\r\n");
     const date = new Date().toISOString().slice(0, 10);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="hisab-transactions-${date}.csv"`);
