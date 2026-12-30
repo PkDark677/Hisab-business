@@ -17,7 +17,7 @@ function renderBalances(){
   $("shamSyp").textContent=fmt(b.sham_syp);$("shamUsd").textContent=fmt(b.sham_usd);
   $("receivable").textContent=`${fmt(b.receivable_syp)} ل.س  ·  ${fmt(b.receivable_usd)} $`;
   $("payable").textContent=`${fmt(b.payable_syp)} ل.س  ·  ${fmt(b.payable_usd)} $`;
-  $("rate").value=state.settings.usd_syp_rate||"";
+  $("usdToSypRate").value=state.settings.usd_to_syp_rate||state.settings.usd_syp_rate||"";$("sypToUsdRate").value=state.settings.syp_to_usd_rate||state.settings.usd_syp_rate||"";
 }
 function txAmount(tx){
   const cash=tx.postings.filter(p=>p.account.startsWith("cash_")||p.account.startsWith("sham_"));
@@ -106,14 +106,18 @@ document.addEventListener("click",e=>{
 });
 $("addBtn").onclick=openNew;$("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
 $("transactionForm").onsubmit=saveTransaction;$("search").oninput=renderHistory;$("refresh").onclick=()=>load().catch(e=>toast(e.message));
-$("saveRate").onclick=async()=>{try{await api("/api/settings/rate",{method:"PUT",body:JSON.stringify({rate:Number($("rate").value)})});state=await api("/api/bootstrap");toast("تم حفظ سعر الصرف")}catch(e){toast(e.message)}};
+$("saveRate").onclick=async()=>{try{await api("/api/settings/rate",{method:"PUT",body:JSON.stringify({usdToSypRate:Number($("usdToSypRate").value),sypToUsdRate:Number($("sypToUsdRate").value)})});state=await api("/api/bootstrap");renderBalances();toast("تم حفظ سعري الصرف")}catch(e){toast(e.message)}};
 function updateExchangeEstimate(){
- const rate=Number(state?.settings?.usd_syp_rate||0);
+ const settings=state?.settings||{};
  const from=$("fromCurrency").value, to=$("toCurrency").value;
  const amount=Number($("fromAmount").value||0);
- if(!rate||!amount||from===to)return;
+ if(!amount||from===to)return;
+ const rate=from==="usd"
+   ? Number(settings.usd_to_syp_rate||settings.usd_syp_rate||0)
+   : Number(settings.syp_to_usd_rate||settings.usd_syp_rate||0);
+ if(!rate)return;
  const result=from==="usd"?amount*rate:amount/rate;
- $("toAmount").value=String(Number(result.toFixed(to==="syp"?2:2)));
+ $("toAmount").value=String(Number(result.toFixed(2)));
 }
 ["fromCurrency","toCurrency","fromAmount"].forEach(id=>$(id).addEventListener("input",updateExchangeEstimate));
 $("doExchange").onclick=async()=>{
