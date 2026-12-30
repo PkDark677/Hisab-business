@@ -74,7 +74,8 @@ function renderLists(){
   const html=state.transactions.slice(0,5).map(txHtml).join("")||'<div class="empty">لا توجد عمليات بعد</div>';
   $("recent").innerHTML=html;renderHistory();
 }
-let summaryRequestId=0;
+let summaryRequestId=0, summaryTimer=null;
+function scheduleSearchTotals(){clearTimeout(summaryTimer);summaryTimer=setTimeout(updateSearchTotals,350);}
 async function updateSearchTotals(){
   const requestId=++summaryRequestId;
   const params=new URLSearchParams({q:$("search").value.trim(),kind:$("filterKind").value,from:$("filterFrom").value,to:$("filterTo").value,currency:$("filterCurrency").value,wallet:$("filterWallet").value,min:$("filterMin").value,max:$("filterMax").value});
@@ -135,7 +136,7 @@ function renderHistory(){
   });
   $("allTransactions").innerHTML=rows.map(txHtml).join("")||'<div class="empty">لا توجد نتائج مطابقة للفلاتر</div>';
   $("filterCount").textContent=`عرض ${fmt(rows.length)} من أصل ${fmt(state.transactions.length)} عملية`;
-  updateSearchTotals();
+  scheduleSearchTotals();
 }
 async function load(){
   state=await api("/api/bootstrap");renderBalances();renderLists();
