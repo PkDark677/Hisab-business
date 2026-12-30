@@ -126,3 +126,26 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;box
 @media(prefers-reduced-motion:reduce){
   .primary:before{display:none}
 }
+
+
+/* Password-protected business insights */
+.insights-lock{max-width:560px;margin-inline:auto}
+.insights-lock .muted{margin:4px 0 16px}
+.insights-lock[hidden],#insightsContent[hidden]{display:none!important}
+.insights-totals{margin:0 0 15px}
+.insights-totals .mini-card{min-height:110px}
+.insights-totals .mini-card strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.insights-panel h3{margin-bottom:16px}
+.insights-rows{display:grid;gap:9px}
+.insight-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 14px;border:1px solid #ffffff12;border-radius:14px;background:linear-gradient(120deg,#ffffff0d,#ffffff05)}
+.insight-row>div:first-child{display:flex;flex-direction:column;gap:3px;min-width:90px}
+.insight-row strong{font-size:14px}
+.insight-row small{font-size:11px;color:var(--muted)}
+.insight-values{display:flex;flex-direction:column;gap:4px;text-align:left;font-size:12px;font-variant-numeric:tabular-nums}
+.insight-values .positive{color:#a8dfb4}
+.insight-values .negative{color:#f0b38d}
+#insightsLockBtn{white-space:nowrap}
+@media(max-width:600px){
+  .insight-row{align-items:flex-start;flex-direction:column;gap:8px}
+  .insight-values{text-align:right}
+}
