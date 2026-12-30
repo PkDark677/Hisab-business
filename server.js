@@ -112,6 +112,24 @@ app.get("/api/bootstrap", async (_req, res, next) => {
   } catch (e) { next(e); }
 });
 
+app.post("/api/admin/reset", async (_req, res, next) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("DELETE FROM transactions");
+    await client.query("UPDATE opening_balances SET amount=0");
+    await client.query("UPDATE settings SET value='false' WHERE key='setup_completed'");
+    await client.query("UPDATE settings SET value='0' WHERE key IN ('usd_syp_rate','usd_to_syp_rate','syp_to_usd_rate')");
+    await client.query("COMMIT");
+    res.json({ ok: true });
+  } catch (e) {
+    await client.query("ROLLBACK");
+    next(e);
+  } finally {
+    client.release();
+  }
+});
+
 app.post("/api/setup", async (req, res, next) => {
   const client = await pool.connect();
   try {
