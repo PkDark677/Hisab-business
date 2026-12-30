@@ -10,7 +10,18 @@ async function api(url, options={}) {
   return data;
 }
 function toast(msg){$("toast").textContent=msg;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2600)}
-function showPage(name){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===name));document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.page===name));if(name==="history")renderHistory()}
+function moveTabIndicator(){
+ const nav=document.querySelector(".tabs"), active=nav?.querySelector(".tab.active"), indicator=nav?.querySelector(".tab-indicator");
+ if(!nav||!active||!indicator)return;
+ indicator.style.left=active.offsetLeft+"px";
+ indicator.style.width=active.offsetWidth+"px";
+}
+function showPage(name){
+ document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===name));
+ document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.page===name));
+ requestAnimationFrame(moveTabIndicator);
+ if(name==="history")renderHistory();
+}
 function renderBalances(){
   const b=state.balances;
   $("cashSyp").textContent=fmt(b.cash_syp);$("cashUsd").textContent=fmt(b.cash_usd);
@@ -114,7 +125,7 @@ $("resetData").onclick=async()=>{
  }catch(e){toast(e.message)}
 };
 $("addBtn").onclick=openNew;$("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
-$("transactionForm").onsubmit=saveTransaction;$("search").oninput=renderHistory;$("refresh").onclick=()=>load().catch(e=>toast(e.message));
+$("transactionForm").onsubmit=saveTransaction;$("search").oninput=renderHistory;$("refresh").onclick=()=>window.addEventListener("resize",moveTabIndicator);\nrequestAnimationFrame(moveTabIndicator);\nload().then(()=>requestAnimationFrame(moveTabIndicator)).catch(e=>toast(e.message));
 $("saveRate").onclick=async()=>{try{await api("/api/settings/rate",{method:"PUT",body:JSON.stringify({usdToSypRate:Number($("usdToSypRate").value),sypToUsdRate:Number($("sypToUsdRate").value)})});state=await api("/api/bootstrap");renderBalances();toast("تم حفظ سعري الصرف")}catch(e){toast(e.message)}};
 function updateExchangeEstimate(){
  const settings=state?.settings||{};
