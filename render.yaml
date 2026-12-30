@@ -13,5 +13,7 @@ services:
         sync: false
       - key: APP_PASSWORD
         sync: false
+      - key: INSIGHTS_PASSWORD
+        sync: false
       - key: DATABASE_SSL
         value: "true"
