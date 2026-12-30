@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let state = null, editing = false;
+let state = null, editing = false, insightsPassword = "";
 const accountNames = {cash_syp:"النقدية ل.س",cash_usd:"النقدية $",sham_syp:"شام كاش ل.س",sham_usd:"شام كاش $",receivable_syp:"دين لنا ل.س",receivable_usd:"دين لنا $",payable_syp:"دين علينا ل.س",payable_usd:"دين علينا $"};
 const kindNames = {accessories:"إكسسوارات",sham:"شام كاش",loan:"دين",balance:"رصيد تطبيقات / سيريتل",printing:"طباعة",repair:"صيانة موبايلات",endelus:"حوالة أندلس",other:"عملية أخرى",exchange:"صرف عملات"};
 const fmt = n => new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(Number(n||0));
@@ -42,6 +42,34 @@ function txHtml(tx){
   return `<article class="tx"><div class="tx-kind-icon ${color}"><svg class="ui-icon"><use href="#${icon}"/></svg></div><div class="tx-main"><div class="tx-title">${esc(tx.title)}</div><div class="tx-meta">${kindNames[tx.kind]||esc(tx.kind)} · ${d}${tx.note?` · ${esc(tx.note)}`:""}</div><div class="tx-actions"><button class="small-btn" data-edit="${tx.id}">تعديل</button><button class="small-btn" data-delete="${tx.id}">حذف</button></div></div><div class="tx-amount">${txAmount(tx)}</div></article>`;
 }
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+const insightKindNames={...kindNames};
+function renderInsights(data){
+  const t=data.totals||{};
+  $("insReceivedSyp").textContent=fmt(t.received_syp);
+  $("insSpentSyp").textContent=fmt(t.spent_syp);
+  $("insReceivedUsd").textContent=fmt(t.received_usd);
+  $("insSpentUsd").textContent=fmt(t.spent_usd);
+  $("insightsCategories").innerHTML=(data.categories||[]).map(row=>{
+    const label=insightKindNames[row.kind]||esc(row.kind);
+    return `<div class="insight-row"><div><strong>${label}</strong><small>${fmt(row.count)} عملية</small></div><div class="insight-values"><span class="positive">داخل: ${fmt(row.in_syp)} ل.س · ${fmt(row.in_usd)} $</span><span class="negative">خارج: ${fmt(row.out_syp)} ل.س · ${fmt(row.out_usd)} $</span></div></div>`;
+  }).join("")||'<div class="empty">لا توجد عمليات ضمن هذه الفترة</div>';
+  $("insightsMonths").innerHTML=(data.months||[]).map(row=>{
+    const [year,month]=String(row.month).split("-");
+    const label=new Date(Number(year),Number(month)-1,1).toLocaleDateString("ar",{month:"long",year:"numeric"});
+    return `<div class="insight-row"><div><strong>${label}</strong></div><div class="insight-values"><span class="positive">داخل: ${fmt(row.in_syp)} ل.س · ${fmt(row.in_usd)} $</span><span class="negative">خارج: ${fmt(row.out_syp)} ل.س · ${fmt(row.out_usd)} $</span></div></div>`;
+  }).join("")||'<div class="empty">لا توجد بيانات شهرية</div>';
+}
+async function fetchInsights(){
+  if(!insightsPassword)return;
+  try{
+    const data=await api("/api/insights",{method:"POST",body:JSON.stringify({password:insightsPassword,from:$("insightsFrom").value||null,to:$("insightsTo").value||null})});
+    renderInsights(data);$("insightsLock").hidden=true;$("insightsContent").hidden=false;
+  }catch(e){
+    if(e.message.includes("كلمة مرور")||e.message.includes("غير مضبوطة"))lockInsights();
+    toast(e.message);
+  }
+}
+function lockInsights(){insightsPassword="";$("insightsPassword").value="";$("insightsContent").hidden=true;$("insightsLock").hidden=false;}
 function renderLists(){
   const html=state.transactions.slice(0,5).map(txHtml).join("")||'<div class="empty">لا توجد عمليات بعد</div>';
   $("recent").innerHTML=html;renderHistory();
@@ -178,3 +206,6 @@ $("setupForm").onsubmit=async e=>{
  try{await api("/api/setup",{method:"POST",body:JSON.stringify(data)});$("setupDialog").close();await load();toast("تم حفظ الأرصدة الافتتاحية")}catch(err){toast(err.message)}
 };
 load().catch(e=>toast(e.message));
+$("insightsUnlockForm").onsubmit=async e=>{e.preventDefault();insightsPassword=$("insightsPassword").value;await fetchInsights();};
+$("loadInsights").onclick=fetchInsights;
+$("insightsLockBtn").onclick=lockInsights;
