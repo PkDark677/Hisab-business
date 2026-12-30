@@ -122,27 +122,27 @@ app.post("/api/insights", async (req, res, next) => {
     const [totals, categories, months] = await Promise.all([
       pool.query(`
         SELECT
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS received_syp,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS spent_syp,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS received_usd,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS spent_usd
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS received_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS spent_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS received_usd,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS spent_usd
         FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE ${dateWhere}
       `, params),
       pool.query(`
         SELECT t.kind, COUNT(DISTINCT t.id)::int AS count,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_syp,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_syp,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_usd,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_usd
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_usd,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_usd
         FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id
         WHERE ${dateWhere} GROUP BY t.kind ORDER BY COUNT(DISTINCT t.id) DESC
       `, params),
       pool.query(`
         SELECT TO_CHAR(DATE_TRUNC('month',t.created_at),'YYYY-MM') AS month,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_syp,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_syp,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_usd,
-          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_usd
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_usd,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_usd
         FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id
         WHERE ${dateWhere} GROUP BY DATE_TRUNC('month',t.created_at) ORDER BY DATE_TRUNC('month',t.created_at) DESC LIMIT 12
       `, params)
