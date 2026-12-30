@@ -37,7 +37,6 @@
       <button class="tab active" data-page="home"><svg class="ui-icon"><use href="#i-home"/></svg><span>الرئيسية</span></button>
       <button class="tab" data-page="exchange"><svg class="ui-icon"><use href="#i-exchange"/></svg><span>صرف العملات</span></button>
       <button class="tab" data-page="history"><svg class="ui-icon"><use href="#i-list"/></svg><span>كل العمليات</span></button>
-      <button class="tab" data-page="commands"><svg class="ui-icon"><use href="#i-other"/></svg><span>مركز الأوامر</span></button>
       <button class="tab" data-page="insights"><svg class="ui-icon"><use href="#i-chart"/></svg><span>تحليلات العمل</span></button>
     </nav>
 
@@ -82,17 +81,6 @@
       </section>
 
 
-      <section id="commands" class="page">
-        <div class="page-title"><span class="eyebrow">إدارة السجل المالي</span><h2>مركز الأوامر</h2></div>
-        <article class="panel command-panel">
-          <div class="panel-heading"><div><span class="eyebrow">أوامر إدارية</span><h3>⌘ مركز الأوامر</h3></div><span class="live-indicator">حذف آمن</span></div>
-          <p class="muted">اكتب أمراً بهذا الشكل: احذف كل عمليات الاسم: أحمد. سيتم عرض النتائج أولاً قبل أي حذف.</p>
-          <label>الأمر<input id="adminCommand" maxlength="180" placeholder="احذف كل عمليات الاسم: اسم الزبون"></label>
-          <button type="button" class="primary full" id="previewCommand">تحليل الأمر وعرض النتائج</button>
-          <div id="commandPreview" class="command-preview" hidden></div>
-        </article>
-      </section>
-
       <section id="insights" class="page">
         <div class="page-title"><span class="eyebrow">أرقام وتقارير المحل</span><h2>تحليلات العمل</h2></div>
         <article class="panel insights-lock" id="insightsLock">
@@ -120,6 +108,13 @@
           </div>
           <article class="panel insights-panel"><h3>تفاصيل حسب نوع العملية</h3><div id="insightsCategories" class="insights-rows"></div></article>
           <article class="panel insights-panel"><h3>مقارنة الأشهر</h3><div id="insightsMonths" class="insights-rows"></div></article>
+        <article class="panel command-panel">
+          <div class="panel-heading"><div><span class="eyebrow">أوامر إدارية</span><h3>⌘ مركز الأوامر</h3></div><span class="live-indicator">حذف آمن</span></div>
+          <p class="muted">اكتب أمراً بهذا الشكل: احذف كل عمليات الاسم: أحمد. سيتم عرض النتائج أولاً قبل أي حذف.</p>
+          <label>الأمر<input id="adminCommand" maxlength="180" placeholder="احذف كل عمليات الاسم: اسم الزبون"></label>
+          <button type="button" class="primary full" id="previewCommand">تحليل الأمر وعرض النتائج</button>
+          <div id="commandPreview" class="command-preview" hidden></div>
+        </article>
         </div>
       </section>
 
