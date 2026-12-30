@@ -301,6 +301,39 @@ app.delete("/api/transactions/:id", async (req, res) => {
 });
 
 
+
+function csvCell(value) {
+  let text = String(value ?? "");
+  if (/^[=+@\\-\\t\\r]/.test(text)) text = "'" + text;
+  return '"' + text.replace(/"/g, '""') + '"';
+}
+
+app.get("/api/transactions/export.csv", async (_req, res, next) => {
+  try {
+    const result = await pool.query(`
+      SELECT t.id, t.created_at, t.kind, t.title, t.note, p.account, p.amount
+      FROM transactions t
+      LEFT JOIN postings p ON p.transaction_id = t.id
+      ORDER BY t.created_at ASC, t.id ASC, p.id ASC
+    `);
+    const headers = ["رقم العملية", "التاريخ", "النوع", "الوصف", "ملاحظة", "الحساب", "المبلغ"];
+    const rows = result.rows.map(row => [
+      row.id,
+      new Date(row.created_at).toISOString(),
+      row.kind,
+      row.title,
+      row.note,
+      row.account || "",
+      row.amount ?? ""
+    ]);
+    const csv = "\\uFEFF" + [headers, ...rows].map(row => row.map(csvCell).join(",")).join("\\r\\n");
+    const date = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="hisab-transactions-${date}.csv"`);
+    res.send(csv);
+  } catch (e) { next(e); }
+});
+
 app.get("/api/transactions/summary", async (req, res, next) => {
   try {
     const q=String(req.query.q||"").trim().slice(0,100);
