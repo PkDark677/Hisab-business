@@ -302,9 +302,9 @@ app.delete("/api/transactions/:id", async (req, res) => {
 
 
 
-function csvCell(value) {
+function csvCell(value, protectFormula = true) {
   let text = String(value ?? "");
-  if (/^[=+@\\-\\t\\r]/.test(text)) text = "'" + text;
+  if (protectFormula && /^[=+@\\-\\t\\r]/.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
@@ -318,15 +318,15 @@ app.get("/api/transactions/export.csv", async (_req, res, next) => {
     `);
     const headers = ["رقم العملية", "التاريخ", "النوع", "الوصف", "ملاحظة", "الحساب", "المبلغ"];
     const rows = result.rows.map(row => [
-      row.id,
-      new Date(row.created_at).toISOString(),
-      row.kind,
-      row.title,
-      row.note,
-      row.account || "",
-      row.amount ?? ""
+      csvCell(row.id, false),
+      csvCell(new Date(row.created_at).toISOString(), false),
+      csvCell(row.kind),
+      csvCell(row.title),
+      csvCell(row.note),
+      csvCell(row.account || ""),
+      csvCell(row.amount ?? "", false)
     ]);
-    const csv = "\\uFEFF" + [headers, ...rows].map(row => row.map(csvCell).join(",")).join("\\r\\n");
+    const csv = "\\uFEFF" + [headers.map(value => csvCell(value)), ...rows].map(row => row.join(",")).join("\\r\\n");
     const date = new Date().toISOString().slice(0, 10);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="hisab-transactions-${date}.csv"`);
