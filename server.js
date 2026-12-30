@@ -304,7 +304,7 @@ app.delete("/api/transactions/:id", async (req, res) => {
 
 function csvCell(value, protectFormula = true) {
   let text = String(value ?? "");
-  if (protectFormula && /^[=+@\\-\\t\\r]/.test(text)) text = "'" + text;
+  if (protectFormula && ["=", "+", "@", "-", "\t", "\r"].includes(text[0])) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
