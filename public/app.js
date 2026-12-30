@@ -56,7 +56,8 @@ function updateDirections(){
  const kind=$("kind").value, opts=directions[kind]||directions.other;
  $("direction").innerHTML=opts.map(([v,l])=>`<option value="${v}">${l}</option>`).join("");
  $("wallet").disabled=kind==="sham"||kind==="loan";
- $("normalFields").style.display=kind==="sham"||kind==="loan"?"grid":"grid";
+ $("normalFields").style.display=kind==="exchange"?"none":"grid";
+ $("directionLabel").style.display=kind==="exchange"?"none":"flex";
 }
 function openNew(){
  editing=false;$("transactionForm").reset();$("editId").value="";$("transactionHeading").textContent="عملية جديدة";
@@ -106,6 +107,15 @@ document.addEventListener("click",e=>{
 $("addBtn").onclick=openNew;$("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
 $("transactionForm").onsubmit=saveTransaction;$("search").oninput=renderHistory;$("refresh").onclick=()=>load().catch(e=>toast(e.message));
 $("saveRate").onclick=async()=>{try{await api("/api/settings/rate",{method:"PUT",body:JSON.stringify({rate:Number($("rate").value)})});state=await api("/api/bootstrap");toast("تم حفظ سعر الصرف")}catch(e){toast(e.message)}};
+function updateExchangeEstimate(){
+ const rate=Number(state?.settings?.usd_syp_rate||0);
+ const from=$("fromCurrency").value, to=$("toCurrency").value;
+ const amount=Number($("fromAmount").value||0);
+ if(!rate||!amount||from===to)return;
+ const result=from==="usd"?amount*rate:amount/rate;
+ $("toAmount").value=String(Number(result.toFixed(to==="syp"?2:2)));
+}
+["fromCurrency","toCurrency","fromAmount"].forEach(id=>$(id).addEventListener("input",updateExchangeEstimate));
 $("doExchange").onclick=async()=>{
  const b={kind:"exchange",title:"صرف عملات",note:$("exchangeNote").value,fromWallet:$("fromWallet").value,fromCurrency:$("fromCurrency").value,fromAmount:Number($("fromAmount").value),toWallet:$("toWallet").value,toCurrency:$("toCurrency").value,toAmount:Number($("toAmount").value)};
  try{await api("/api/transactions",{method:"POST",body:JSON.stringify(b)});$("exchangeNote").value="";$("fromAmount").value="";$("toAmount").value="";await load();toast("تم تسجيل عملية الصرف")}catch(e){toast(e.message)}
