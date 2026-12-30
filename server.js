@@ -52,6 +52,8 @@ async function initDb() {
     await pool.query("INSERT INTO opening_balances(account, amount) VALUES($1,0) ON CONFLICT(account) DO NOTHING", [a]);
   }
   await pool.query("INSERT INTO settings(key,value) VALUES('usd_syp_rate','0') ON CONFLICT(key) DO NOTHING");
+  await pool.query("INSERT INTO settings(key,value) SELECT 'usd_to_syp_rate', value FROM settings WHERE key='usd_syp_rate' ON CONFLICT(key) DO NOTHING");
+  await pool.query("INSERT INTO settings(key,value) SELECT 'syp_to_usd_rate', value FROM settings WHERE key='usd_syp_rate' ON CONFLICT(key) DO NOTHING");
   await pool.query("INSERT INTO settings(key,value) VALUES('setup_completed','false') ON CONFLICT(key) DO NOTHING");
 }
 
@@ -135,10 +137,17 @@ app.post("/api/setup", async (req, res, next) => {
 
 app.put("/api/settings/rate", async (req, res, next) => {
   try {
-    const rate = Number(req.body.rate);
-    if (!Number.isFinite(rate) || rate <= 0) return res.status(400).json({ error: "سعر الصرف يجب أن يكون أكبر من صفر" });
-    await pool.query("INSERT INTO settings(key,value) VALUES('usd_syp_rate',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [String(rate)]);
-    res.json({ ok: true, rate });
+    const usdToSypRate = Number(req.body.usdToSypRate);
+    const sypToUsdRate = Number(req.body.sypToUsdRate);
+    if (!Number.isFinite(usdToSypRate) || usdToSypRate <= 0 ||
+        !Number.isFinite(sypToUsdRate) || sypToUsdRate <= 0) {
+      return res.status(400).json({ error: "يجب إدخال سعري صرف صحيحين وأكبر من صفر" });
+    }
+    await pool.query(
+      "INSERT INTO settings(key,value) VALUES('usd_to_syp_rate',$1),('syp_to_usd_rate',$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",
+      [String(usdToSypRate), String(sypToUsdRate)]
+    );
+    res.json({ ok: true, usdToSypRate, sypToUsdRate });
   } catch (e) { next(e); }
 });
 
