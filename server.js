@@ -323,13 +323,21 @@ app.get("/api/transactions/summary", async (req, res, next) => {
         GROUP BY t.id
         HAVING ($7::numeric IS NULL OR MAX(ABS(p.amount)) >= $7)
            AND ($8::numeric IS NULL OR MAX(ABS(p.amount)) <= $8)
+      ),
+      effective AS (
+        SELECT m.id,p.account,p.amount
+        FROM matched m JOIN postings p ON p.transaction_id=m.id
+        WHERE p.account LIKE 'cash_%'
+           OR (p.account LIKE 'sham_%' AND NOT EXISTS(
+             SELECT 1 FROM postings pc WHERE pc.transaction_id=m.id AND pc.account LIKE 'cash_%'
+           ))
       )
-      SELECT COUNT(DISTINCT t.id)::int AS count,
-        COALESCE(SUM(CASE WHEN p.account LIKE 'cash_%' AND p.account LIKE '%_syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_syp,
-        COALESCE(SUM(CASE WHEN p.account LIKE 'cash_%' AND p.account LIKE '%_syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_syp,
-        COALESCE(SUM(CASE WHEN p.account LIKE 'cash_%' AND p.account LIKE '%_usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_usd,
-        COALESCE(SUM(CASE WHEN p.account LIKE 'cash_%' AND p.account LIKE '%_usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_usd
-      FROM matched m JOIN transactions t ON t.id=m.id LEFT JOIN postings p ON p.transaction_id=t.id
+      SELECT COUNT(DISTINCT m.id)::int AS count,
+        COALESCE(SUM(CASE WHEN e.account LIKE '%_syp' AND e.amount>0 THEN e.amount ELSE 0 END),0)::text AS in_syp,
+        COALESCE(SUM(CASE WHEN e.account LIKE '%_syp' AND e.amount<0 THEN -e.amount ELSE 0 END),0)::text AS out_syp,
+        COALESCE(SUM(CASE WHEN e.account LIKE '%_usd' AND e.amount>0 THEN e.amount ELSE 0 END),0)::text AS in_usd,
+        COALESCE(SUM(CASE WHEN e.account LIKE '%_usd' AND e.amount<0 THEN -e.amount ELSE 0 END),0)::text AS out_usd
+      FROM matched m LEFT JOIN effective e ON e.id=m.id
     `,[q,kind,from,to,currency,wallet,min,max]);
     res.json(result.rows[0]);
   } catch(e){next(e);}
