@@ -36,10 +36,13 @@
 
       <section id="exchange" class="page">
         <div class="page-title"><span class="eyebrow">إدارة سعر الصرف</span><h2>صرف العملات</h2></div>
-        <article class="panel">
-          <label>سعر الدولار مقابل الليرة السورية</label>
-          <div class="rate-row"><input id="rate" type="number" min="0" step="0.01" placeholder="مثلاً 15000"><span>ل.س لكل 1$</span></div>
-          <button class="primary full" id="saveRate">حفظ سعر الصرف</button>
+        <article class="panel rate-panel">
+          <div class="panel-heading"><div><span class="eyebrow">أسعار مستقلة</span><h3>تسعيرة الصرف</h3></div><span class="live-indicator"><i></i> قابلة للتعديل</span></div>
+          <div class="rate-cards">
+            <label class="rate-card"><span class="rate-direction">الدولار ← الليرة</span><strong>عند بيع الدولار</strong><div class="rate-input"><input id="usdToSypRate" type="number" min="0" step="any" inputmode="decimal" placeholder="مثلاً 15000"><span>ل.س / $1</span></div></label>
+            <label class="rate-card"><span class="rate-direction">الليرة ← الدولار</span><strong>عند شراء الدولار</strong><div class="rate-input"><input id="sypToUsdRate" type="number" min="0" step="any" inputmode="decimal" placeholder="مثلاً 15200"><span>ل.س / $1</span></div></label>
+          </div>
+          <button class="primary full" id="saveRate">حفظ السعرين</button>
         </article>
         <article class="panel">
           <h3>تسجيل عملية صرف</h3>
