@@ -1,0 +1,38 @@
+name: Weekly database backup
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Create database backup
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "Missing DATABASE_URL repository secret."
+            exit 1
+          fi
+          export PGSSLMODE=require
+          FILE="hisab-backup-$(date -u +%Y-%m-%d).dump"
+          pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="$FILE"
+          test -s "$FILE"
+          echo "BACKUP_FILE=$FILE" >> "$GITHUB_ENV"
+      - name: Store backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BACKUP_FILE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 90
+          if-no-files-found: error
