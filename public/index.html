@@ -127,6 +127,23 @@
           </div>
           <div class="filter-count" id="filterCount"></div>
         </div>
+
+        <div class="search-totals" id="searchTotals">
+          <div class="search-total-heading"><strong>إجمالي نتائج البحث</strong><small id="searchTotalCount">0 عملية</small></div>
+          <div class="search-total-grid">
+            <div class="search-total in"><span>إجمالي الداخل — ل.س</span><strong id="searchInSyp">0</strong></div>
+            <div class="search-total out"><span>إجمالي الخارج — ل.س</span><strong id="searchOutSyp">0</strong></div>
+            <div class="search-total in"><span>إجمالي الداخل — دولار</span><strong id="searchInUsd">0</strong></div>
+            <div class="search-total out"><span>إجمالي الخارج — دولار</span><strong id="searchOutUsd">0</strong></div>
+          </div>
+        </div>
+        <article class="panel command-panel">
+          <div class="panel-heading"><div><span class="eyebrow">أوامر إدارية</span><h3>⌘ مركز الأوامر</h3></div><span class="live-indicator">حذف آمن</span></div>
+          <p class="muted">اكتب أمراً بهذا الشكل: احذف كل عمليات الاسم: أحمد. سيتم عرض النتائج أولاً قبل أي حذف.</p>
+          <label>الأمر<input id="adminCommand" maxlength="180" placeholder="احذف كل عمليات الاسم: اسم الزبون"></label>
+          <button type="button" class="primary full" id="previewCommand">تحليل الأمر وعرض النتائج</button>
+          <div id="commandPreview" class="command-preview" hidden></div>
+        </article>
         <div id="allTransactions" class="transaction-list"></div>
       </section>
     </main>
