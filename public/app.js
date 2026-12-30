@@ -104,6 +104,15 @@ document.addEventListener("click",e=>{
  const ed=e.target.closest("[data-edit]");if(ed)openEdit(Number(ed.dataset.edit));
  const del=e.target.closest("[data-delete]");if(del)deleteTx(Number(del.dataset.delete));
 });
+$("resetData").onclick=async()=>{
+ if(!confirm("تحذير: سيتم حذف جميع العمليات والأرصدة وأسعار الصرف نهائياً. هل تريد المتابعة؟"))return;
+ if(!confirm("تأكيد أخير: لا يمكن التراجع عن حذف البيانات. هل أنت متأكد؟"))return;
+ try{
+  await api("/api/admin/reset",{method:"POST"});
+  await load();
+  toast("تمت إعادة التهيئة. أدخل الأرصدة الافتتاحية.");
+ }catch(e){toast(e.message)}
+};
 $("addBtn").onclick=openNew;$("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
 $("transactionForm").onsubmit=saveTransaction;$("search").oninput=renderHistory;$("refresh").onclick=()=>load().catch(e=>toast(e.message));
 $("saveRate").onclick=async()=>{try{await api("/api/settings/rate",{method:"PUT",body:JSON.stringify({usdToSypRate:Number($("usdToSypRate").value),sypToUsdRate:Number($("sypToUsdRate").value)})});state=await api("/api/bootstrap");renderBalances();toast("تم حفظ سعري الصرف")}catch(e){toast(e.message)}};
