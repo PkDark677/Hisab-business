@@ -34,9 +34,12 @@ function txAmount(tx){
   const cash=tx.postings.filter(p=>p.account.startsWith("cash_")||p.account.startsWith("sham_"));
   return cash.map(p=>`${p.amount>0?"+":"−"}${fmt(Math.abs(p.amount))} ${p.account.endsWith("usd")?"$":"ل.س"}`).join(" / ");
 }
+const kindIcons={accessories:"i-accessories",sham:"i-sham",loan:"i-loan",balance:"i-balance",printing:"i-printing",repair:"i-repair",endelus:"i-transfer",exchange:"i-exchange",other:"i-other"};
+const kindColors={accessories:"violet",sham:"cyan",loan:"amber",balance:"blue",printing:"pink",repair:"orange",endelus:"teal",exchange:"green",other:"slate"};
 function txHtml(tx){
   const d=new Date(tx.created_at).toLocaleString("ar",{dateStyle:"medium",timeStyle:"short"});
-  return `<article class="tx"><div class="tx-main"><div class="tx-title">${esc(tx.title)}</div><div class="tx-meta">${kindNames[tx.kind]||esc(tx.kind)} · ${d}${tx.note?` · ${esc(tx.note)}`:""}</div><div class="tx-actions"><button class="small-btn" data-edit="${tx.id}">تعديل</button><button class="small-btn" data-delete="${tx.id}">حذف</button></div></div><div class="tx-amount">${txAmount(tx)}</div></article>`;
+  const icon=kindIcons[tx.kind]||kindIcons.other, color=kindColors[tx.kind]||"slate";
+  return `<article class="tx"><div class="tx-kind-icon ${color}"><svg class="ui-icon"><use href="#${icon}"/></svg></div><div class="tx-main"><div class="tx-title">${esc(tx.title)}</div><div class="tx-meta">${kindNames[tx.kind]||esc(tx.kind)} · ${d}${tx.note?` · ${esc(tx.note)}`:""}</div><div class="tx-actions"><button class="small-btn" data-edit="${tx.id}">تعديل</button><button class="small-btn" data-delete="${tx.id}">حذف</button></div></div><div class="tx-amount">${txAmount(tx)}</div></article>`;
 }
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderLists(){
@@ -45,9 +48,29 @@ function renderLists(){
 }
 function renderHistory(){
   if(!state)return;
-  const q=($("search").value||"").toLowerCase();
-  const rows=state.transactions.filter(t=>(t.title+" "+t.note).toLowerCase().includes(q));
-  $("allTransactions").innerHTML=rows.map(txHtml).join("")||'<div class="empty">لا توجد نتائج</div>';
+  const q=($("search").value||"").trim().toLocaleLowerCase();
+  const kind=$("filterKind").value, currency=$("filterCurrency").value, wallet=$("filterWallet").value;
+  const from=$("filterFrom").value, to=$("filterTo").value;
+  const min=$("filterMin").value===""?null:Number($("filterMin").value);
+  const max=$("filterMax").value===""?null:Number($("filterMax").value);
+  const rows=state.transactions.filter(t=>{
+    const postings=t.postings||[];
+    const searchable=[t.title,t.note,kindNames[t.kind]||t.kind,...postings.map(p=>p.account)].join(" ").toLocaleLowerCase();
+    if(q&&!searchable.includes(q))return false;
+    if(kind&&t.kind!==kind)return false;
+    const date=new Date(t.created_at);
+    if(from){const start=new Date(from+"T00:00:00");if(date<start)return false;}
+    if(to){const end=new Date(to+"T23:59:59.999");if(date>end)return false;}
+    if(currency&&!postings.some(p=>p.account.endsWith(currency)))return false;
+    if(wallet&&!postings.some(p=>p.account.startsWith(wallet)))return false;
+    const amounts=postings.map(p=>Math.abs(Number(p.amount)||0));
+    const amount=amounts.length?Math.max(...amounts):0;
+    if(min!==null&&amount<min)return false;
+    if(max!==null&&amount>max)return false;
+    return true;
+  });
+  $("allTransactions").innerHTML=rows.map(txHtml).join("")||'<div class="empty">لا توجد نتائج مطابقة للفلاتر</div>';
+  $("filterCount").textContent=`عرض ${fmt(rows.length)} من أصل ${fmt(state.transactions.length)} عملية`;
 }
 async function load(){
   state=await api("/api/bootstrap");renderBalances();renderLists();
@@ -125,7 +148,10 @@ $("resetData").onclick=async()=>{
  }catch(e){toast(e.message)}
 };
 $("addBtn").onclick=openNew;$("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
-$("transactionForm").onsubmit=saveTransaction;$("search").oninput=renderHistory;$("refresh").onclick=()=>load().then(()=>toast("تم التحديث")).catch(e=>toast(e.message));
+$("transactionForm").onsubmit=saveTransaction;
+["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).addEventListener("input",renderHistory));
+$("clearFilters").onclick=()=>{["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).value="");renderHistory();};
+$("refresh").onclick=()=>load().then(()=>toast("تم التحديث")).catch(e=>toast(e.message));
 window.addEventListener("resize",moveTabIndicator);
 requestAnimationFrame(moveTabIndicator);
 load().then(()=>requestAnimationFrame(moveTabIndicator)).catch(e=>toast(e.message));
