@@ -116,8 +116,11 @@ app.post("/api/setup", async (req, res, next) => {
     const values = req.body || {};
     await client.query("BEGIN");
     const count = await client.query("SELECT COUNT(*)::int AS n FROM transactions");
+    const setup = await client.query("SELECT value FROM settings WHERE key='setup_completed' FOR UPDATE");
     const existing = await client.query("SELECT COUNT(*)::int AS n FROM opening_balances WHERE amount <> 0");
-    if (count.rows[0].n || existing.rows[0].n) throw new Error("تم إعداد الأرصدة مسبقاً");
+    if (setup.rows[0]?.value === "true" || count.rows[0].n || existing.rows[0].n) {
+      throw new Error("تم إعداد الأرصدة مسبقاً");
+    }
     for (const a of ACCOUNTS) {
       const n = Number(values[a] || 0);
       if (!Number.isFinite(n) || n < 0) throw new Error("قيمة الرصيد غير صحيحة");
@@ -242,7 +245,10 @@ app.use((err, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT || 3000);
-initDb().then(() => app.listen(port, () => console.log(`Hisab Business listening on ${port}`)))
-  .catch(err => { console.error("Database initialization failed:", err); process.exit(1); });
+if (require.main === module) {
+  initDb()
+    .then(() => app.listen(port, () => console.log(`Hisab Business listening on ${port}`)))
+    .catch(err => { console.error("Database initialization failed:", err); process.exit(1); });
+}
 
-module.exports = app;
+module.exports = { app, initDb, pool };
