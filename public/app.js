@@ -217,6 +217,16 @@ $("addBtn").onclick=openNew;$("kind").onchange=updateDirections;$("closeDialog")
 $("transactionForm").onsubmit=saveTransaction;
 ["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).addEventListener("input",renderHistory));
 $("clearFilters").onclick=()=>{["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).value="");renderHistory();};
+$("exportTransactions").onclick=async()=>{
+  const button=$("exportTransactions");button.disabled=true;
+  try{
+    const response=await fetch("/api/transactions/export.csv");
+    if(!response.ok)throw new Error("تعذر تصدير العمليات");
+    const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download="hisab-transactions.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+    toast("تم تجهيز ملف العمليات");
+  }catch(e){toast(e.message)}finally{button.disabled=false;}
+};
 $("previewCommand").onclick=previewAdminCommand;
 $("refresh").onclick=()=>load().then(()=>toast("تم التحديث")).catch(e=>toast(e.message));
 window.addEventListener("resize",moveTabIndicator);
