@@ -87,7 +87,7 @@ async function updateSearchTotals(){
   }catch(e){if(requestId===summaryRequestId)toast(e.message);}
 }
 function parseAdminCommand(value){
-  const match=String(value||"").trim().match(/^احذف\\s+كل\\s+عمليات\\s+الاسم\\s*:\\s*(.+)$/);
+  const match=String(value||"").trim().match(/^احذف\s+كل\s+عمليات\s+الاسم\s*:\s*(.+)$/);
   return match?match[1].trim():"";
 }
 async function previewAdminCommand(){
