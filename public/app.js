@@ -74,6 +74,42 @@ function renderLists(){
   const html=state.transactions.slice(0,5).map(txHtml).join("")||'<div class="empty">لا توجد عمليات بعد</div>';
   $("recent").innerHTML=html;renderHistory();
 }
+let summaryRequestId=0;
+async function updateSearchTotals(){
+  const requestId=++summaryRequestId;
+  const params=new URLSearchParams({q:$("search").value.trim(),kind:$("filterKind").value,from:$("filterFrom").value,to:$("filterTo").value,currency:$("filterCurrency").value,wallet:$("filterWallet").value,min:$("filterMin").value,max:$("filterMax").value});
+  try{
+    const data=await api("/api/transactions/summary?"+params.toString());
+    if(requestId!==summaryRequestId)return;
+    $("searchTotalCount").textContent=fmt(data.count)+" عملية";
+    $("searchInSyp").textContent=fmt(data.in_syp);$("searchOutSyp").textContent=fmt(data.out_syp);
+    $("searchInUsd").textContent=fmt(data.in_usd);$("searchOutUsd").textContent=fmt(data.out_usd);
+  }catch(e){if(requestId===summaryRequestId)toast(e.message);}
+}
+function parseAdminCommand(value){
+  const match=String(value||"").trim().match(/^احذف\\s+كل\\s+عمليات\\s+الاسم\\s*:\\s*(.+)$/);
+  return match?match[1].trim():"";
+}
+async function previewAdminCommand(){
+  const name=parseAdminCommand($("adminCommand").value);
+  if(!name){$("commandPreview").hidden=false;$("commandPreview").innerHTML="<p>صيغة الأمر غير صحيحة. استخدم: احذف كل عمليات الاسم: اسم الزبون</p>";return;}
+  try{
+    const data=await api("/api/admin/delete-by-name/preview?name="+encodeURIComponent(name));
+    const sample=(data.transactions||[]).slice(0,6).map(t=>`<li>${esc(t.title)} · ${new Date(t.created_at).toLocaleDateString("ar")} · ${kindNames[t.kind]||esc(t.kind)}</li>`).join("");
+    $("commandPreview").hidden=false;
+    $("commandPreview").innerHTML=`<div class="command-warning"><strong>سيتم حذف ${fmt(data.count)} عملية</strong><span>الاسم المطابق تماماً: ${esc(data.name)}</span></div>${data.count?`<ul>${sample}</ul>${data.count>6?`<small>يتم عرض أول 6 فقط من أصل ${fmt(data.count)}.</small>`:""}<button type="button" class="danger-btn full" id="executeDeleteCommand">متابعة إلى التأكيد والحذف</button>`:"<p>لا توجد عمليات بهذا الاسم المطابق.</p>"}`;
+    $("executeDeleteCommand")?.addEventListener("click",executeDeleteCommand);
+  }catch(e){toast(e.message);}
+}
+async function executeDeleteCommand(){
+  const name=parseAdminCommand($("adminCommand").value);if(!name)return;
+  const typed=prompt(`سيتم حذف جميع العمليات التي يكون وصفها "${name}" مطابقاً تماماً. اكتب كلمة حذف للتأكيد:`);
+  if(typed!=="حذف")return toast("تم إلغاء الحذف.");
+  try{
+    const result=await api("/api/admin/delete-by-name",{method:"POST",body:JSON.stringify({name,confirmation:typed})});
+    $("commandPreview").hidden=true;$("adminCommand").value="";await load();toast("تم حذف "+fmt(result.deleted)+" عملية.");
+  }catch(e){toast(e.message);}
+}
 function renderHistory(){
   if(!state)return;
   const q=($("search").value||"").trim().toLocaleLowerCase();
@@ -99,6 +135,7 @@ function renderHistory(){
   });
   $("allTransactions").innerHTML=rows.map(txHtml).join("")||'<div class="empty">لا توجد نتائج مطابقة للفلاتر</div>';
   $("filterCount").textContent=`عرض ${fmt(rows.length)} من أصل ${fmt(state.transactions.length)} عملية`;
+  updateSearchTotals();
 }
 async function load(){
   state=await api("/api/bootstrap");renderBalances();renderLists();
@@ -179,6 +216,7 @@ $("addBtn").onclick=openNew;$("kind").onchange=updateDirections;$("closeDialog")
 $("transactionForm").onsubmit=saveTransaction;
 ["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).addEventListener("input",renderHistory));
 $("clearFilters").onclick=()=>{["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).value="");renderHistory();};
+$("previewCommand").onclick=previewAdminCommand;
 $("refresh").onclick=()=>load().then(()=>toast("تم التحديث")).catch(e=>toast(e.message));
 window.addEventListener("resize",moveTabIndicator);
 requestAnimationFrame(moveTabIndicator);
