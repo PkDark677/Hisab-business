@@ -102,6 +102,55 @@ async function getState() {
   };
 }
 
+
+app.post("/api/insights", async (req, res, next) => {
+  try {
+    const expected = process.env.INSIGHTS_PASSWORD;
+    if (!expected) return res.status(503).json({ error: "كلمة مرور التقارير غير مضبوطة في إعدادات Render." });
+    if (!safeEqual(req.body?.password, expected)) {
+      return res.status(401).json({ error: "كلمة مرور التقارير غير صحيحة." });
+    }
+
+    const from = req.body?.from || null;
+    const to = req.body?.to || null;
+    const validDate = value => value === null || (typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)));
+    if (!validDate(from) || !validDate(to)) return res.status(400).json({ error: "نطاق التاريخ غير صحيح." });
+    if (from && to && from > to) return res.status(400).json({ error: "تاريخ البداية يجب أن يسبق تاريخ النهاية." });
+
+    const params = [from, to];
+    const dateWhere = "($1::date IS NULL OR t.created_at >= $1::date) AND ($2::date IS NULL OR t.created_at < ($2::date + INTERVAL '1 day'))";
+    const [totals, categories, months] = await Promise.all([
+      pool.query(`
+        SELECT
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS received_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS spent_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS received_usd,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS spent_usd
+        FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE ${dateWhere}
+      `, params),
+      pool.query(`
+        SELECT t.kind, COUNT(DISTINCT t.id)::int AS count,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_usd,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_usd
+        FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id
+        WHERE ${dateWhere} GROUP BY t.kind ORDER BY COUNT(DISTINCT t.id) DESC
+      `, params),
+      pool.query(`
+        SELECT TO_CHAR(DATE_TRUNC('month',t.created_at),'YYYY-MM') AS month,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_syp' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_syp,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount>0 THEN p.amount ELSE 0 END),0)::text AS in_usd,
+          COALESCE(SUM(CASE WHEN LEFT(p.account,5)='cash_' AND RIGHT(p.account,3)='_usd' AND p.amount<0 THEN -p.amount ELSE 0 END),0)::text AS out_usd
+        FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id
+        WHERE ${dateWhere} GROUP BY DATE_TRUNC('month',t.created_at) ORDER BY DATE_TRUNC('month',t.created_at) DESC LIMIT 12
+      `, params)
+    ]);
+    res.json({ totals: totals.rows[0], categories: categories.rows, months: months.rows });
+  } catch (e) { next(e); }
+});
+
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.get("/api/bootstrap", async (_req, res, next) => {
   try {
