@@ -18,17 +18,20 @@ async function api(url, options={}) {
   if(!r.ok) throw new Error(data.error||"تعذر تنفيذ الطلب");
   return data;
 }
-function toast(msg,type){
+function toast(msg,type,cashChange=""){
   const text=String(msg??"");
   const inferred=type||( /تعذر|خطأ|فشل|غير صحيح|غير مضبوط|غير متاح|حدثت مشكلة/i.test(text) ? "error" : (/تحذير|تأكيد|إلغاء|تنبيه/i.test(text) ? "warning" : "success"));
   const mark=$("toast").querySelector(".toast-mark");
   $("toast").className="toast "+inferred;
   mark.textContent=inferred==="error"?"!":inferred==="warning"?"!":inferred==="info"?"i":"✓";
   $("toast").querySelector(".toast-message").textContent=text;
+  const cash=$("toast").querySelector(".toast-cash");
+  cash.textContent=cashChange;
+  cash.hidden=!cashChange;
   void $("toast").offsetWidth;
   $("toast").classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>$("toast").classList.remove("show"),3000);
+  toastTimer=setTimeout(()=>$("toast").classList.remove("show"),3500);
 }
 function moveTabIndicator(){
  const nav=document.querySelector(".tabs"), active=nav?.querySelector(".tab.active"), indicator=nav?.querySelector(".tab-indicator");
@@ -290,24 +293,47 @@ window.addEventListener("resize",moveTabIndicator);
 requestAnimationFrame(moveTabIndicator);
 // Initial data load runs once after all handlers are registered.
 $("saveRate").onclick=async()=>{try{await api("/api/settings/rate",{method:"PUT",body:JSON.stringify({usdToSypRate:Number($("usdToSypRate").value),sypToUsdRate:Number($("sypToUsdRate").value)})});state=await api("/api/bootstrap");renderBalances();toast("تم حفظ سعري الصرف")}catch(e){toast(e.message)}};
+let exchangeMode="sell";
+function updateExchangeMode(){
+ const buy=exchangeMode==="buy";
+ document.querySelectorAll("[data-exchange-mode]").forEach(button=>button.classList.toggle("active",button.dataset.exchangeMode===exchangeMode));
+ $("exchangeExplainer").textContent=buy?"الزبون يدفع دولاراً ويستلم ليرة سورية.":"الزبون يدفع ليرة سورية ويستلم دولاراً.";
+ $("exchangeAmountLabel").childNodes[0].textContent=buy?"المبلغ الذي يدفعه الزبون — دولار":"المبلغ الذي يدفعه الزبون — ل.س";
+ $("exchangeAmount").placeholder=buy?"أدخل المبلغ بالدولار":"أدخل المبلغ بالليرة";
+ $("exchangeResultLabel").textContent=buy?"المبلغ الذي يستلمه الزبون — ل.س":"المبلغ الذي يستلمه الزبون — دولار";
+ $("doExchange").textContent=buy?"تسجيل شراء الدولار":"تسجيل بيع الدولار";
+ updateExchangeEstimate();
+}
 function updateExchangeEstimate(){
+ const amount=parseMoneyInput($("exchangeAmount").value);
  const settings=state?.settings||{};
- const from=$("fromCurrency").value, to=$("toCurrency").value;
- const amount=parseMoneyInput($("fromAmount").value)||0;
- if(!amount)return;
- if(from===to){$("toAmount").value=String(amount);return;}
- const rate=from==="usd"
+ const rate=exchangeMode==="buy"
    ? Number(settings.usd_to_syp_rate||settings.usd_syp_rate||0)
    : Number(settings.syp_to_usd_rate||settings.usd_syp_rate||0);
- if(!rate)return;
- const result=from==="usd"?amount*rate:amount/rate;
- $("toAmount").value=String(Number(result.toFixed(2)));
+ const result=Number.isFinite(amount)&&amount>0&&rate>0?(exchangeMode==="buy"?amount*rate:amount/rate):0;
+ $("exchangeResult").textContent=fmt(result)+(exchangeMode==="buy"?" ل.س":" $");
 }
-["fromCurrency","toCurrency","fromAmount"].forEach(id=>$(id).addEventListener("input",updateExchangeEstimate));
+document.querySelectorAll("[data-exchange-mode]").forEach(button=>button.addEventListener("click",()=>{exchangeMode=button.dataset.exchangeMode;updateExchangeMode();}));
+$("exchangeAmount").addEventListener("input",updateExchangeEstimate);
 $("doExchange").onclick=async()=>{
- if(exchangeSaving)return;exchangeSaving=true;$("doExchange").disabled=true;
- const b={kind:"exchange",title:"صرف عملات",note:$("exchangeNote").value,fromWallet:$("fromWallet").value,fromCurrency:$("fromCurrency").value,fromAmount:parseMoneyInput($("fromAmount").value),toWallet:$("toWallet").value,toCurrency:$("toCurrency").value,toAmount:parseMoneyInput($("toAmount").value)};
- try{await api("/api/transactions",{method:"POST",body:JSON.stringify(b)});$("exchangeNote").value="";$("fromAmount").value="";$("toAmount").value="";load().catch(err=>toast("تم الحفظ، لكن تعذر تحديث الأرصدة: "+err.message,"warning"));toast("تم تسجيل عملية الصرف")}catch(e){toast(e.message)}
+ if(exchangeSaving)return;
+ const amount=parseMoneyInput($("exchangeAmount").value),settings=state?.settings||{};
+ const rate=exchangeMode==="buy"?Number(settings.usd_to_syp_rate||settings.usd_syp_rate||0):Number(settings.syp_to_usd_rate||settings.usd_syp_rate||0);
+ if(!Number.isFinite(amount)||amount<=0){toast("أدخل مبلغاً صحيحاً","error");return;}
+ if(!Number.isFinite(rate)||rate<=0){toast("أدخل سعر الصرف المناسب واحفظه أولاً","error");return;}
+ const output=exchangeMode==="buy"?amount*rate:amount/rate;
+ if(!Number.isFinite(output)||output<=0){toast("تعذر حساب المبلغ الناتج","error");return;}
+ exchangeSaving=true;$("doExchange").disabled=true;
+ const wallet=$("exchangeWallet").value,fromCurrency=exchangeMode==="buy"?"usd":"syp",toCurrency=exchangeMode==="buy"?"syp":"usd";
+ const fromAmount=amount,toAmount=Number(output.toFixed(2));
+ const b={kind:"exchange",title:exchangeMode==="buy"?"شراء دولار":"بيع دولار",note:$("exchangeNote").value,fromWallet:wallet,toWallet:wallet,fromCurrency,toCurrency,fromAmount,toAmount};
+ const cashChange=exchangeMode==="buy"?`−${fmt(fromAmount)} $  ·  +${fmt(toAmount)} ل.س`:`+${fmt(fromAmount)} ل.س  ·  −${fmt(toAmount)} $`;
+ try{
+   await api("/api/transactions",{method:"POST",body:JSON.stringify(b)});
+   $("exchangeNote").value="";$("exchangeAmount").value="";updateExchangeEstimate();
+   await load();
+   toast(exchangeMode==="buy"?"تم شراء الدولار":"تم بيع الدولار","success",cashChange);
+ }catch(e){toast(e.message,"error")}
  finally{exchangeSaving=false;$("doExchange").disabled=false;}
 };
 $("setupForm").onsubmit=async e=>{
