@@ -113,7 +113,7 @@ app.post("/api/insights", async (req, res, next) => {
 
     const from = req.body?.from || null;
     const to = req.body?.to || null;
-    const validDate = value => value === null || (typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)));
+    const validDate = value => value === null || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)));
     if (!validDate(from) || !validDate(to)) return res.status(400).json({ error: "نطاق التاريخ غير صحيح." });
     if (from && to && from > to) return res.status(400).json({ error: "تاريخ البداية يجب أن يسبق تاريخ النهاية." });
 
@@ -332,6 +332,41 @@ app.get("/api/transactions/export.csv", async (_req, res, next) => {
   } catch (e) { next(e); }
 });
 
+app.get("/api/transactions/history", async (req, res, next) => {
+  try {
+    const q = String(req.query.q || "").trim().slice(0, 100);
+    const kind = String(req.query.kind || "").slice(0, 40);
+    const from = req.query.from || null, to = req.query.to || null;
+    const currency = String(req.query.currency || "");
+    const wallet = String(req.query.wallet || "");
+    const min = req.query.min === "" || req.query.min == null ? null : Number(req.query.min);
+    const max = req.query.max === "" || req.query.max == null ? null : Number(req.query.max);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+    const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
+    const validDate = value => value === null || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)));
+    if (!validDate(from) || !validDate(to) || (from && to && from > to)) {
+      return res.status(400).json({ error: "نطاق التاريخ غير صحيح." });
+    }
+    if ((min !== null && (!Number.isFinite(min) || min < 0)) ||
+        (max !== null && (!Number.isFinite(max) || max < 0)) ||
+        (min !== null && max !== null && min > max)) {
+      return res.status(400).json({ error: "نطاق المبلغ غير صحيح." });
+    }
+    if (!["", "syp", "usd"].includes(currency) || !["", "cash", "sham"].includes(wallet)) {
+      return res.status(400).json({ error: "نوع الحساب أو العملة غير صحيح." });
+    }
+    const params = [q, kind, from, to, currency, wallet, min, max];
+    const where = "($1 = '' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%' OR t.kind ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM postings ps WHERE ps.transaction_id=t.id AND ps.account ILIKE '%'||$1||'%')) AND ($2 = '' OR t.kind = $2) AND ($3::date IS NULL OR t.created_at >= $3::date) AND ($4::date IS NULL OR t.created_at < ($4::date + INTERVAL '1 day')) AND ($5 = '' OR EXISTS (SELECT 1 FROM postings pc WHERE pc.transaction_id=t.id AND pc.account LIKE '%'||$5)) AND ($6 = '' OR EXISTS (SELECT 1 FROM postings pw WHERE pw.transaction_id=t.id AND pw.account LIKE $6||'_%')) GROUP BY t.id HAVING ($7::numeric IS NULL OR MAX(ABS(p.amount)) >= $7) AND ($8::numeric IS NULL OR MAX(ABS(p.amount)) <= $8)";
+    const [countResult, pageResult] = await Promise.all([
+      pool.query("SELECT COUNT(*)::int AS total FROM (SELECT t.id FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE " + where + ") matched", params),
+      pool.query("SELECT t.id,t.kind,t.title,t.note,t.details,t.created_at, COALESCE(json_agg(json_build_object('account',p.account,'amount',p.amount)) FILTER (WHERE p.id IS NOT NULL),'[]') AS postings FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE t.id IN (SELECT matched.id FROM (SELECT t.id,t.created_at FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE " + where + ") matched ORDER BY matched.created_at DESC,matched.id DESC LIMIT $9 OFFSET $10) GROUP BY t.id ORDER BY t.created_at DESC,t.id DESC", [...params, limit, offset])
+    ]);
+    const transactions = pageResult.rows.map(row => ({ ...row, id: Number(row.id), postings: row.postings.map(posting => ({ ...posting, amount: Number(posting.amount) })) }));
+    const total = countResult.rows[0].total;
+    res.json({ transactions, total, hasMore: offset + transactions.length < total });
+  } catch (e) { next(e); }
+});
+
 app.get("/api/transactions/summary", async (req, res, next) => {
   try {
     const q=String(req.query.q||"").trim().slice(0,100);
@@ -345,7 +380,7 @@ app.get("/api/transactions/summary", async (req, res, next) => {
       WITH matched AS (
         SELECT t.id FROM transactions t
         LEFT JOIN postings p ON p.transaction_id=t.id
-        WHERE ($1='' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%')
+        WHERE ($1='' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%' OR t.kind ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM postings ps WHERE ps.transaction_id=t.id AND ps.account ILIKE '%'||$1||'%'))
           AND ($2='' OR t.kind=$2)
           AND ($3::date IS NULL OR t.created_at >= $3::date)
           AND ($4::date IS NULL OR t.created_at < ($4::date + INTERVAL '1 day'))
