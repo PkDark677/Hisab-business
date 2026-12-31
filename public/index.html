@@ -71,10 +71,10 @@
           <div class="form-grid">
             <label>من حساب<select id="fromWallet"><option value="cash">النقدية</option><option value="sham">💳 شام كاش</option></select></label>
             <label>العملة<select id="fromCurrency"><option value="usd">دولار</option><option value="syp">ليرة سورية</option></select></label>
-            <label>المبلغ<input id="fromAmount" type="number" min="0.01" step="0.01"></label>
+            <label>المبلغ<input id="fromAmount" type="text" inputmode="decimal" autocomplete="off"></label>
             <label>إلى حساب<select id="toWallet"><option value="cash">النقدية</option><option value="sham">💳 شام كاش</option></select></label>
             <label>العملة<select id="toCurrency"><option value="syp">ليرة سورية</option><option value="usd">دولار</option></select></label>
-            <label>المبلغ الناتج<input id="toAmount" type="number" min="0.01" step="0.01"></label>
+            <label>المبلغ الناتج<input id="toAmount" type="text" inputmode="decimal" autocomplete="off"></label>
           </div>
           <label>ملاحظة (اختياري)<input id="exchangeNote" maxlength="500"></label>
           <button class="primary full" id="doExchange">حفظ عملية الصرف</button>
@@ -146,6 +146,7 @@
           </div>
         </div>
         <div id="allTransactions" class="transaction-list"></div>
+        <button type="button" class="text-btn" id="loadMoreTransactions" hidden>تحميل المزيد من العمليات</button>
       </section>
     </main>
   </div>
