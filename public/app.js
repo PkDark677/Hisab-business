@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 let state = null, editing = false, insightsPassword = "", fastModeActive = false, toastTimer = null;
+let historyRows = [], historyOffset = 0, historyTotal = 0, historyRequestId = 0;
 const accountNames = {cash_syp:"النقدية ل.س",cash_usd:"النقدية $",sham_syp:"شام كاش ل.س",sham_usd:"شام كاش $",receivable_syp:"دين لنا ل.س",receivable_usd:"دين لنا $",payable_syp:"دين علينا ل.س",payable_usd:"دين علينا $"};
 const kindNames = {accessories:"إكسسوارات",sham:"شام كاش",loan:"دين",balance:"رصيد تطبيقات / سيريتل",printing:"طباعة",repair:"صيانة موبايلات",endelus:"حوالة أندلس",other:"عملية أخرى",exchange:"صرف عملات"};
 const fmt = n => new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(Number(n||0));
@@ -8,7 +9,7 @@ function parseMoneyInput(value){
     const code=ch.charCodeAt(0);
     return String(code>=0x06f0?code-0x06f0:code-0x0660);
   });
-  const normalized=digits.replace(/[٬,،\\s]/g,"").replace(/٫/g,".");
+  const normalized=digits.replace(/[٬,،\s]/g,"").replace(/٫/g,".");
   return normalized===""?NaN:Number(normalized);
 }
 async function api(url, options={}) {
@@ -130,32 +131,24 @@ async function executeDeleteCommand(){
     $("commandPreview").hidden=true;$("adminCommand").value="";await load();toast("تم حذف "+fmt(result.deleted)+" عملية.");
   }catch(e){toast(e.message);}
 }
-function renderHistory(){
+async function renderHistory(reset=true){
   if(!state)return;
-  const q=($("search").value||"").trim().toLocaleLowerCase();
-  const kind=$("filterKind").value, currency=$("filterCurrency").value, wallet=$("filterWallet").value;
-  const from=$("filterFrom").value, to=$("filterTo").value;
-  const min=$("filterMin").value===""?null:Number($("filterMin").value);
-  const max=$("filterMax").value===""?null:Number($("filterMax").value);
-  const rows=state.transactions.filter(t=>{
-    const postings=t.postings||[];
-    const searchable=[t.title,t.note,kindNames[t.kind]||t.kind,...postings.map(p=>p.account)].join(" ").toLocaleLowerCase();
-    if(q&&!searchable.includes(q))return false;
-    if(kind&&t.kind!==kind)return false;
-    const date=new Date(t.created_at);
-    if(from){const start=new Date(from+"T00:00:00");if(date<start)return false;}
-    if(to){const end=new Date(to+"T23:59:59.999");if(date>end)return false;}
-    if(currency&&!postings.some(p=>p.account.endsWith(currency)))return false;
-    if(wallet&&!postings.some(p=>p.account.startsWith(wallet)))return false;
-    const amounts=postings.map(p=>Math.abs(Number(p.amount)||0));
-    const amount=amounts.length?Math.max(...amounts):0;
-    if(min!==null&&amount<min)return false;
-    if(max!==null&&amount>max)return false;
-    return true;
-  });
-  $("allTransactions").innerHTML=rows.map(txHtml).join("")||'<div class="empty">لا توجد نتائج مطابقة للفلاتر</div>';
-  $("filterCount").textContent=`عرض ${fmt(rows.length)} من أصل ${fmt(state.transactions.length)} عملية`;
-  scheduleSearchTotals();
+  const requestId=++historyRequestId;
+  if(reset){historyRows=[];historyOffset=0;$("allTransactions").innerHTML='<div class="empty">جارٍ تحميل العمليات...</div>';}
+  const params=new URLSearchParams({q:$("search").value.trim(),kind:$("filterKind").value,from:$("filterFrom").value,to:$("filterTo").value,currency:$("filterCurrency").value,wallet:$("filterWallet").value,min:$("filterMin").value,max:$("filterMax").value,limit:"50",offset:String(historyOffset)});
+  const loadMore=$("loadMoreTransactions");if(loadMore)loadMore.disabled=true;
+  try{
+    const data=await api("/api/transactions/history?"+params.toString());
+    if(requestId!==historyRequestId)return;
+    historyTotal=Number(data.total||0);
+    historyRows=reset?(data.transactions||[]):historyRows.concat(data.transactions||[]);
+    historyOffset=historyRows.length;
+    $("allTransactions").innerHTML=historyRows.map(txHtml).join("")||'<div class="empty">لا توجد نتائج مطابقة للفلاتر</div>';
+    $("filterCount").textContent="عرض "+fmt(historyRows.length)+" من أصل "+fmt(historyTotal)+" عملية";
+    if(loadMore)loadMore.hidden=!data.hasMore;
+    scheduleSearchTotals();
+  }catch(e){if(requestId===historyRequestId){$("allTransactions").innerHTML='<div class="empty">تعذر تحميل العمليات</div>';toast(e.message,"error");}}
+  finally{if(requestId===historyRequestId&&loadMore)loadMore.disabled=false;}
 }
 async function load(){
   state=await api("/api/bootstrap");renderBalances();renderLists();
@@ -183,7 +176,7 @@ function openNew(){
  $("kind").value="accessories";updateDirections();$("transactionDialog").showModal();
 }
 function openEdit(id){
- const tx=state.transactions.find(t=>t.id===id);if(!tx)return;
+ const tx=state.transactions.find(t=>t.id===id)||historyRows.find(t=>t.id===id);if(!tx)return;
  // Editing an existing ledger movement is supported for standard single-account operations.
  // For complex paired postings, load the recorded movement values conservatively.
  editing=true;$("transactionForm").reset();$("editId").value=id;$("transactionHeading").textContent="تعديل العملية";
@@ -261,7 +254,8 @@ $("transactionDialog").addEventListener("close",()=>{
 $("transactionDialog").addEventListener("cancel",()=>{fastModeActive=false;document.body.classList.remove("fast-mode");});
 $("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
 $("transactionForm").onsubmit=saveTransaction;
-["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).addEventListener("input",renderHistory));
+["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).addEventListener("input",()=>renderHistory(true)));
+$("loadMoreTransactions").onclick=()=>renderHistory(false);
 $("clearFilters").onclick=()=>{["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).value="");renderHistory();};
 $("exportTransactions").onclick=async()=>{
   const button=$("exportTransactions");button.disabled=true;
@@ -289,7 +283,7 @@ $("saveRate").onclick=async()=>{try{await api("/api/settings/rate",{method:"PUT"
 function updateExchangeEstimate(){
  const settings=state?.settings||{};
  const from=$("fromCurrency").value, to=$("toCurrency").value;
- const amount=Number($("fromAmount").value||0);
+ const amount=parseMoneyInput($("fromAmount").value)||0;
  if(!amount||from===to)return;
  const rate=from==="usd"
    ? Number(settings.usd_to_syp_rate||settings.usd_syp_rate||0)
@@ -301,10 +295,10 @@ function updateExchangeEstimate(){
 ["fromCurrency","toCurrency","fromAmount"].forEach(id=>$(id).addEventListener("input",updateExchangeEstimate));
 $("doExchange").onclick=async()=>{
  const b={kind:"exchange",title:"صرف عملات",note:$("exchangeNote").value,fromWallet:$("fromWallet").value,fromCurrency:$("fromCurrency").value,fromAmount:Number($("fromAmount").value),toWallet:$("toWallet").value,toCurrency:$("toCurrency").value,toAmount:Number($("toAmount").value)};
- try{await api("/api/transactions",{method:"POST",body:JSON.stringify(b)});$("exchangeNote").value="";$("fromAmount").value="";$("toAmount").value="";await load();toast("تم تسجيل عملية الصرف")}catch(e){toast(e.message)}
+ b.fromAmount=parseMoneyInput($("fromAmount").value);b.toAmount=parseMoneyInput($("toAmount").value);try{await api("/api/transactions",{method:"POST",body:JSON.stringify(b)});$("exchangeNote").value="";$("fromAmount").value="";$("toAmount").value="";load().catch(err=>toast("تم الحفظ، لكن تعذر تحديث الأرصدة: "+err.message,"warning"));toast("تم تسجيل عملية الصرف")}catch(e){toast(e.message)}
 };
 $("setupForm").onsubmit=async e=>{
- e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());
+ e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());for(const key of Object.keys(data))data[key]=parseMoneyInput(data[key]);
  try{await api("/api/setup",{method:"POST",body:JSON.stringify(data)});$("setupDialog").close();await load();toast("تم حفظ الأرصدة الافتتاحية")}catch(err){toast(err.message)}
 };
 load().catch(e=>toast(e.message));
