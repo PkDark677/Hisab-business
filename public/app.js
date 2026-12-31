@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 let state = null, editing = false, insightsPassword = "", fastModeActive = false, toastTimer = null;
-let historyRows = [], historyOffset = 0, historyTotal = 0, historyRequestId = 0;
+let historyRows = [], historyOffset = 0, historyTotal = 0, historyRequestId = 0, historySearchTimer = null;
 const accountNames = {cash_syp:"النقدية ل.س",cash_usd:"النقدية $",sham_syp:"شام كاش ل.س",sham_usd:"شام كاش $",receivable_syp:"دين لنا ل.س",receivable_usd:"دين لنا $",payable_syp:"دين علينا ل.س",payable_usd:"دين علينا $"};
 const kindNames = {accessories:"إكسسوارات",sham:"شام كاش",loan:"دين",balance:"رصيد تطبيقات / سيريتل",printing:"طباعة",repair:"صيانة موبايلات",endelus:"حوالة أندلس",other:"عملية أخرى",exchange:"صرف عملات"};
 const fmt = n => new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(Number(n||0));
@@ -255,7 +255,7 @@ $("transactionDialog").addEventListener("close",()=>{
 $("transactionDialog").addEventListener("cancel",()=>{fastModeActive=false;document.body.classList.remove("fast-mode");});
 $("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
 $("transactionForm").onsubmit=saveTransaction;
-["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).addEventListener("input",()=>renderHistory(true)));
+["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).addEventListener("input",()=>{clearTimeout(historySearchTimer);historySearchTimer=setTimeout(()=>renderHistory(true),250);}));
 $("loadMoreTransactions").onclick=()=>renderHistory(false);
 $("clearFilters").onclick=()=>{["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).value="");renderHistory();};
 $("exportTransactions").onclick=async()=>{
