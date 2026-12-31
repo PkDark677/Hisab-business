@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let state = null, editing = false, insightsPassword = "";
+let state = null, editing = false, insightsPassword = "", fastModeActive = false, toastTimer = null;
 const accountNames = {cash_syp:"النقدية ل.س",cash_usd:"النقدية $",sham_syp:"شام كاش ل.س",sham_usd:"شام كاش $",receivable_syp:"دين لنا ل.س",receivable_usd:"دين لنا $",payable_syp:"دين علينا ل.س",payable_usd:"دين علينا $"};
 const kindNames = {accessories:"إكسسوارات",sham:"شام كاش",loan:"دين",balance:"رصيد تطبيقات / سيريتل",printing:"طباعة",repair:"صيانة موبايلات",endelus:"حوالة أندلس",other:"عملية أخرى",exchange:"صرف عملات"};
 const fmt = n => new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(Number(n||0));
@@ -9,7 +9,18 @@ async function api(url, options={}) {
   if(!r.ok) throw new Error(data.error||"تعذر تنفيذ الطلب");
   return data;
 }
-function toast(msg){$("toast").textContent=msg;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2600)}
+function toast(msg,type){
+  const text=String(msg??"");
+  const inferred=type||( /تعذر|خطأ|فشل|غير صحيح|غير مضبوط|غير متاح|حدثت مشكلة/i.test(text) ? "error" : (/تحذير|تأكيد|إلغاء|تنبيه/i.test(text) ? "warning" : "success"));
+  const mark=$("toast").querySelector(".toast-mark");
+  $("toast").className="toast "+inferred;
+  mark.textContent=inferred==="error"?"!":inferred==="warning"?"!":inferred==="info"?"i":"✓";
+  $("toast").querySelector(".toast-message").textContent=text;
+  void $("toast").offsetWidth;
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>$("toast").classList.remove("show"),3000);
+}
 function moveTabIndicator(){
  const nav=document.querySelector(".tabs"), active=nav?.querySelector(".tab.active"), indicator=nav?.querySelector(".tab-indicator");
  if(!nav||!active||!indicator)return;
@@ -191,7 +202,18 @@ async function saveTransaction(e){
  try{
    const id=$("editId").value;
    await api(id?`/api/transactions/${id}`:"/api/transactions",{method:id?"PUT":"POST",body:JSON.stringify(b)});
-   $("transactionDialog").close();await load();toast(id?"تم تعديل العملية":"تم حفظ العملية");
+   await load();
+   if(fastModeActive&&!id){
+     $("amount").value="";$("title").value="";$("note").value="";
+     if(kind==="exchange"){$("fromAmount").value="";$("toAmount").value="";$("exchangeNote").value="";}
+     toast("تم حفظ العملية — جاهز للعملية التالية","success");
+     const focusTarget=kind==="exchange"?$("fromAmount"):$("amount");
+     focusTarget.focus();
+     focusTarget.select?.();
+   }else{
+     $("transactionDialog").close();
+     toast(id?"تم تعديل العملية":"تم حفظ العملية","success");
+   }
  }catch(err){toast(err.message)}
 }
 async function deleteTx(id){
@@ -213,7 +235,22 @@ $("resetData").onclick=async()=>{
   toast("تمت إعادة التهيئة. أدخل الأرصدة الافتتاحية.");
  }catch(e){toast(e.message)}
 };
-$("addBtn").onclick=openNew;$("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
+$("addBtn").onclick=()=>{fastModeActive=false;openNew();};
+$("fastModeBtn").onclick=()=>{
+  fastModeActive=true;
+  $("transactionForm").reset();$("editId").value="";
+  $("transactionHeading").textContent="وضع السرعة — إدخال متواصل";
+  $("kind").value="accessories";updateDirections();
+  document.body.classList.add("fast-mode");
+  $("transactionDialog").showModal();
+  requestAnimationFrame(()=>$("amount").focus());
+};
+$("transactionDialog").addEventListener("close",()=>{
+  fastModeActive=false;
+  document.body.classList.remove("fast-mode");
+});
+$("transactionDialog").addEventListener("cancel",()=>{fastModeActive=false;document.body.classList.remove("fast-mode");});
+$("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
 $("transactionForm").onsubmit=saveTransaction;
 ["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).addEventListener("input",renderHistory));
 $("clearFilters").onclick=()=>{["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).value="");renderHistory();};
@@ -229,6 +266,13 @@ $("exportTransactions").onclick=async()=>{
 };
 $("previewCommand").onclick=previewAdminCommand;
 $("refresh").onclick=()=>load().then(()=>toast("تم التحديث")).catch(e=>toast(e.message));
+window.addEventListener("keydown",e=>{
+  if(e.altKey&&e.key.toLowerCase()==="n"){e.preventDefault();fastModeActive=false;openNew();}
+  if(e.altKey&&e.key.toLowerCase()==="s"&&$("transactionDialog").open){e.preventDefault();$("transactionForm").requestSubmit();}
+  if(e.ctrlKey&&/^([1-4])$/.test(e.key)&&!$("transactionDialog").open){
+    e.preventDefault();showPage(["home","exchange","history","insights"][Number(e.key)-1]);
+  }
+});
 window.addEventListener("resize",moveTabIndicator);
 requestAnimationFrame(moveTabIndicator);
 load().then(()=>requestAnimationFrame(moveTabIndicator)).catch(e=>toast(e.message));
