@@ -210,7 +210,7 @@ async function saveTransaction(e){
  try{
    const id=$("editId").value;
    await api(id?`/api/transactions/${id}`:"/api/transactions",{method:id?"PUT":"POST",body:JSON.stringify(b)});
-   await load();
+   // Confirm immediately after the database acknowledges the save; refresh the dashboard without blocking the form.
    if(fastModeActive&&!id){
      $("amount").value="";$("title").value="";
      if(kind==="exchange"){$("fromAmount").value="";$("toAmount").value="";$("exchangeNote").value="";}
@@ -222,6 +222,7 @@ async function saveTransaction(e){
      $("transactionDialog").close();
      toast(id?"تم تعديل العملية":"تم حفظ العملية","success");
    }
+   load().catch(err=>toast("تم الحفظ، لكن تعذر تحديث الأرصدة: "+err.message,"warning"));
  }catch(err){toast(err.message)}
 }
 async function deleteTx(id){
