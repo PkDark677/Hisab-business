@@ -241,9 +241,8 @@ app.post("/api/transactions", async (req, res) => {
   try {
     const b = req.body || {};
     const kind = validateText(b.kind, 40);
-    const title = validateText(b.title, 120);
+    const title = validateText(b.title, 120) || kind;
     const note = validateText(b.note, 500);
-    if (!title) throw new Error("أدخل وصف العملية");
     let postings;
     if (kind === "sham") {
       postings = makeShamPosting({ amount: b.amount, currency: b.currency, direction: b.direction });
@@ -269,8 +268,7 @@ app.put("/api/transactions/:id", async (req, res) => {
   try {
     const id = Number(req.params.id), b = req.body || {};
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error("رقم العملية غير صحيح");
-    const kind = validateText(b.kind, 40), title = validateText(b.title, 120), note = validateText(b.note, 500);
-    if (!title) throw new Error("أدخل وصف العملية");
+    const kind = validateText(b.kind, 40), title = validateText(b.title, 120) || kind, note = validateText(b.note, 500);
     let postings;
     if (kind === "sham") postings = makeShamPosting({ amount: b.amount, currency: b.currency, direction: b.direction });
     else if (kind === "loan") postings = makeLoanPosting({ amount: b.amount, currency: b.currency, direction: b.direction });
