@@ -98,7 +98,7 @@ async function getState() {
       COALESCE(json_agg(json_build_object('account',p.account,'amount',p.amount))
       FILTER (WHERE p.id IS NOT NULL),'[]') AS postings
       FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id
-      GROUP BY t.id ORDER BY t.created_at DESC LIMIT 300`)
+      GROUP BY t.id ORDER BY t.created_at DESC,t.id DESC LIMIT 300`)
   ]);
   const opening = Object.fromEntries(openingRows.rows.map(r => [r.account, Number(r.amount)]));
   const postings = postingRows.rows.map(r => ({ account: r.account, amount: Number(r.amount) }));
@@ -311,7 +311,7 @@ app.delete("/api/transactions/:id", async (req, res) => {
 
 function csvCell(value, protectFormula = true) {
   let text = String(value ?? "");
-  if (protectFormula && ["=", "+", "@", "-", "\t", "\r"].includes(text[0])) text = "'" + text;
+  if (protectFormula && /^[\t\r ]*[=+@-]/.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
@@ -365,7 +365,7 @@ app.get("/api/transactions/history", async (req, res, next) => {
       return res.status(400).json({ error: "نوع الحساب أو العملة غير صحيح." });
     }
     const params = [q, kind, from, to, currency, wallet, min, max];
-    const where = "($1 = '' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%' OR t.kind ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM postings ps WHERE ps.transaction_id=t.id AND ps.account ILIKE '%'||$1||'%')) AND ($2 = '' OR t.kind = $2) AND ($3::date IS NULL OR t.created_at >= $3::date) AND ($4::date IS NULL OR t.created_at < ($4::date + INTERVAL '1 day')) AND ($5 = '' OR EXISTS (SELECT 1 FROM postings pc WHERE pc.transaction_id=t.id AND pc.account LIKE '%'||$5)) AND ($6 = '' OR EXISTS (SELECT 1 FROM postings pw WHERE pw.transaction_id=t.id AND pw.account LIKE $6||'_%')) GROUP BY t.id HAVING ($7::numeric IS NULL OR MAX(ABS(p.amount)) >= $7) AND ($8::numeric IS NULL OR MAX(ABS(p.amount)) <= $8)";
+    const where = "($1 = '' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%' OR t.kind ILIKE '%'||$1||'%' OR CASE t.kind WHEN 'accessories' THEN 'إكسسوارات' WHEN 'sham' THEN 'شام كاش' WHEN 'loan' THEN 'دين' WHEN 'balance' THEN 'رصيد تطبيقات / سيريتل' WHEN 'printing' THEN 'طباعة' WHEN 'repair' THEN 'صيانة موبايلات' WHEN 'endelus' THEN 'حوالة أندلس' WHEN 'exchange' THEN 'صرف عملات' ELSE 'عملية أخرى' END ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM postings ps WHERE ps.transaction_id=t.id AND ps.account ILIKE '%'||$1||'%')) AND ($2 = '' OR t.kind = $2) AND ($3::date IS NULL OR t.created_at >= $3::date) AND ($4::date IS NULL OR t.created_at < ($4::date + INTERVAL '1 day')) AND ($5 = '' OR EXISTS (SELECT 1 FROM postings pc WHERE pc.transaction_id=t.id AND pc.account LIKE '%'||$5)) AND ($6 = '' OR EXISTS (SELECT 1 FROM postings pw WHERE pw.transaction_id=t.id AND pw.account LIKE $6||'_%')) GROUP BY t.id HAVING ($7::numeric IS NULL OR MAX(ABS(p.amount)) >= $7) AND ($8::numeric IS NULL OR MAX(ABS(p.amount)) <= $8)";
     const [countResult, pageResult] = await Promise.all([
       pool.query("SELECT COUNT(*)::int AS total FROM (SELECT t.id FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE " + where + ") matched", params),
       pool.query("SELECT t.id,t.kind,t.title,t.note,t.details,t.created_at, COALESCE(json_agg(json_build_object('account',p.account,'amount',p.amount)) FILTER (WHERE p.id IS NOT NULL),'[]') AS postings FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE t.id IN (SELECT matched.id FROM (SELECT t.id,t.created_at FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE " + where + ") matched ORDER BY matched.created_at DESC,matched.id DESC LIMIT $9 OFFSET $10) GROUP BY t.id ORDER BY t.created_at DESC,t.id DESC", [...params, limit, offset])
@@ -392,7 +392,7 @@ app.get("/api/transactions/summary", async (req, res, next) => {
       WITH matched AS (
         SELECT t.id FROM transactions t
         LEFT JOIN postings p ON p.transaction_id=t.id
-        WHERE ($1='' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%' OR t.kind ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM postings ps WHERE ps.transaction_id=t.id AND ps.account ILIKE '%'||$1||'%'))
+        WHERE ($1='' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%' OR t.kind ILIKE '%'||$1||'%' OR CASE t.kind WHEN 'accessories' THEN 'إكسسوارات' WHEN 'sham' THEN 'شام كاش' WHEN 'loan' THEN 'دين' WHEN 'balance' THEN 'رصيد تطبيقات / سيريتل' WHEN 'printing' THEN 'طباعة' WHEN 'repair' THEN 'صيانة موبايلات' WHEN 'endelus' THEN 'حوالة أندلس' WHEN 'exchange' THEN 'صرف عملات' ELSE 'عملية أخرى' END ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM postings ps WHERE ps.transaction_id=t.id AND ps.account ILIKE '%'||$1||'%'))
           AND ($2='' OR t.kind=$2)
           AND ($3::date IS NULL OR t.created_at >= $3::date)
           AND ($4::date IS NULL OR t.created_at < ($4::date + INTERVAL '1 day'))
