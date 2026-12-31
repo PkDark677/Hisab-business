@@ -278,13 +278,14 @@ window.addEventListener("keydown",e=>{
 });
 window.addEventListener("resize",moveTabIndicator);
 requestAnimationFrame(moveTabIndicator);
-load().then(()=>requestAnimationFrame(moveTabIndicator)).catch(e=>toast(e.message));
+// Initial data load runs once after all handlers are registered.
 $("saveRate").onclick=async()=>{try{await api("/api/settings/rate",{method:"PUT",body:JSON.stringify({usdToSypRate:Number($("usdToSypRate").value),sypToUsdRate:Number($("sypToUsdRate").value)})});state=await api("/api/bootstrap");renderBalances();toast("تم حفظ سعري الصرف")}catch(e){toast(e.message)}};
 function updateExchangeEstimate(){
  const settings=state?.settings||{};
  const from=$("fromCurrency").value, to=$("toCurrency").value;
  const amount=parseMoneyInput($("fromAmount").value)||0;
- if(!amount||from===to)return;
+ if(!amount)return;
+ if(from===to){$("toAmount").value=String(amount);return;}
  const rate=from==="usd"
    ? Number(settings.usd_to_syp_rate||settings.usd_syp_rate||0)
    : Number(settings.syp_to_usd_rate||settings.usd_syp_rate||0);
