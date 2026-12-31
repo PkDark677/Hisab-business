@@ -264,7 +264,7 @@ $("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionD
 $("transactionForm").onsubmit=saveTransaction;
 ["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).addEventListener("input",()=>{clearTimeout(historySearchTimer);historySearchTimer=setTimeout(()=>renderHistory(true),250);}));
 $("loadMoreTransactions").onclick=()=>renderHistory(false);
-$("clearFilters").onclick=()=>{["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).value="");renderHistory();};
+$("clearFilters").onclick=()=>{clearTimeout(historySearchTimer);["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).value="");renderHistory(true);};
 $("exportTransactions").onclick=async()=>{
   const button=$("exportTransactions");button.disabled=true;
   try{
