@@ -170,3 +170,34 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;box
 .command-warning span,.command-preview small{font-size:12px;color:var(--muted)}
 .command-preview .danger-btn{margin-top:12px}
 @media(max-width:700px){.search-total-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Fast-entry workspace */
+.fast-mode-btn{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:10px 15px;white-space:nowrap}
+.fast-mode-btn .ui-icon{margin:0}
+.fast-mode #transactionDialog{width:min(900px,calc(100% - 34px));max-height:calc(100vh - 34px);padding:clamp(22px,4vw,38px);border-radius:28px;border-color:#b9e8c84a;box-shadow:0 30px 110px #000c,0 0 0 1px #b9e8c812,inset 0 1px #ffffff25}
+.fast-mode #transactionDialog::backdrop{background:#020604d9;backdrop-filter:blur(14px)}
+.fast-mode #transactionDialog h2{font-size:clamp(22px,3vw,30px)}
+.fast-mode #transactionDialog label{font-size:14px;margin-bottom:17px}
+.fast-mode #transactionDialog input,.fast-mode #transactionDialog select,.fast-mode #transactionDialog textarea{min-height:49px;font-size:16px}
+.fast-mode #amount{font-size:26px;font-weight:700;letter-spacing:.3px}
+.fast-mode #saveTransaction{min-height:54px;font-size:16px}
+.fast-mode #transactionDialog .modal-head{margin-bottom:22px}
+.fast-mode #transactionDialog .close{width:44px;height:44px}
+.fast-mode-btn:hover{filter:brightness(1.08)}
+.fast-mode #transactionDialog{animation:fastDialogIn .38s cubic-bezier(.22,1,.36,1)}
+@keyframes fastDialogIn{from{opacity:0;transform:translateY(12px) scale(.97);filter:blur(4px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+
+/* Expanding-circle status notification, inspired by the Figma Rectangle 78 motion */
+.toast{left:50%;bottom:26px;width:34px;height:34px;padding:0;display:flex;align-items:center;gap:11px;justify-content:flex-start;overflow:hidden;border-radius:20px;opacity:0;transform:translate(-50%,12px) scale(.96);background:linear-gradient(145deg,#e5f7e8,#b5dbbd);color:#15251a;box-shadow:0 14px 42px #0006,inset 0 1px #ffffffc7;transition:none;white-space:nowrap;z-index:50}
+.toast.show{opacity:1;transform:translate(-50%,0);animation:toastExpand 1.6s cubic-bezier(.22,1,.36,1) both}
+.toast-mark{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:50%;background:#ffffff68;font-size:17px;font-weight:800;box-shadow:inset 0 1px #ffffffb5}
+.toast-message{opacity:0;transform:translateX(8px);padding-inline-end:17px;font-size:13px;font-weight:700;transition:opacity .28s ease .52s,transform .38s cubic-bezier(.22,1,.36,1) .52s}
+.toast.show .toast-message{opacity:1;transform:translateX(0)}
+.toast.error{background:linear-gradient(145deg,#ffe5e1,#eab4ad);color:#391714}
+.toast.error .toast-mark{background:#ffffff72}
+.toast.warning{background:linear-gradient(145deg,#fff0d5,#e8c58d);color:#35230b}
+.toast.info{background:linear-gradient(145deg,#e3edff,#b5c9e9);color:#15233b}
+@keyframes toastExpand{0%{width:34px;height:34px;border-radius:50%;opacity:0;transform:translate(-50%,12px) scale(.88)}12%{opacity:1}42%{width:min(178px,calc(100vw - 30px));height:40px;border-radius:20px;transform:translate(-50%,0) scale(1)}100%{width:min(360px,calc(100vw - 30px));height:44px;border-radius:22px;opacity:1;transform:translate(-50%,0) scale(1)}}
+@media(max-width:600px){.header-actions{gap:6px}.fast-mode-btn{min-height:40px;padding:8px 10px;font-size:12px}.danger-btn span{display:none}.fast-mode #transactionDialog{width:calc(100% - 18px);max-height:calc(100vh - 18px);padding:19px;border-radius:21px}.toast{bottom:16px}}
+@media(prefers-reduced-motion:reduce){.toast.show,.fast-mode #transactionDialog{animation:none}.toast-message{transition:none}.toast.show{width:min(360px,calc(100vw - 30px));height:44px}.toast.show .toast-message{opacity:1;transform:none}}
