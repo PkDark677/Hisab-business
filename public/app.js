@@ -3,6 +3,14 @@ let state = null, editing = false, insightsPassword = "", fastModeActive = false
 const accountNames = {cash_syp:"النقدية ل.س",cash_usd:"النقدية $",sham_syp:"شام كاش ل.س",sham_usd:"شام كاش $",receivable_syp:"دين لنا ل.س",receivable_usd:"دين لنا $",payable_syp:"دين علينا ل.س",payable_usd:"دين علينا $"};
 const kindNames = {accessories:"إكسسوارات",sham:"شام كاش",loan:"دين",balance:"رصيد تطبيقات / سيريتل",printing:"طباعة",repair:"صيانة موبايلات",endelus:"حوالة أندلس",other:"عملية أخرى",exchange:"صرف عملات"};
 const fmt = n => new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(Number(n||0));
+function parseMoneyInput(value){
+  const digits=String(value??"").replace(/[٠-٩۰-۹]/g,ch=>{
+    const code=ch.charCodeAt(0);
+    return String(code>=0x06f0?code-0x06f0:code-0x0660);
+  });
+  const normalized=digits.replace(/[٬,،\\s]/g,"").replace(/٫/g,".");
+  return normalized===""?NaN:Number(normalized);
+}
 async function api(url, options={}) {
   const r = await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
   let data={}; try{data=await r.json()}catch{}
@@ -179,7 +187,7 @@ function openEdit(id){
  // Editing an existing ledger movement is supported for standard single-account operations.
  // For complex paired postings, load the recorded movement values conservatively.
  editing=true;$("transactionForm").reset();$("editId").value=id;$("transactionHeading").textContent="تعديل العملية";
- $("kind").value=tx.kind;updateDirections();$("title").value=tx.title;$("note").value=tx.note||"";
+ $("kind").value=tx.kind;updateDirections();$("title").value=tx.title;
  const p=tx.postings.find(x=>x.account.startsWith("cash_")||x.account.startsWith("sham_"));
  if(tx.kind==="sham"){$("direction").value=(p&&p.amount>0)?"customer_buys":"shop_buys";$("currency").value=p?.account.endsWith("usd")?"usd":"syp";$("amount").value=Math.abs(p?.amount||0)}
  else if(tx.kind==="loan"){
@@ -197,14 +205,14 @@ function openEdit(id){
 async function saveTransaction(e){
  e.preventDefault();
  const kind=$("kind").value;
- const b={kind,title:$("title").value,note:$("note").value,direction:$("direction").value,amount:Number($("amount").value),currency:$("currency").value,wallet:$("wallet").value};
- if(kind==="exchange")Object.assign(b,{fromWallet:$("fromWallet").value,fromCurrency:$("fromCurrency").value,fromAmount:Number($("fromAmount").value),toWallet:$("toWallet").value,toCurrency:$("toCurrency").value,toAmount:Number($("toAmount").value)});
+ const b={kind,title:$("title").value,note:"",direction:$("direction").value,amount:parseMoneyInput($("amount").value),currency:$("currency").value,wallet:$("wallet").value};
+ if(kind==="exchange")Object.assign(b,{fromWallet:$("fromWallet").value,fromCurrency:$("fromCurrency").value,fromAmount:parseMoneyInput($("fromAmount").value),toWallet:$("toWallet").value,toCurrency:$("toCurrency").value,toAmount:parseMoneyInput($("toAmount").value)});
  try{
    const id=$("editId").value;
    await api(id?`/api/transactions/${id}`:"/api/transactions",{method:id?"PUT":"POST",body:JSON.stringify(b)});
    await load();
    if(fastModeActive&&!id){
-     $("amount").value="";$("title").value="";$("note").value="";
+     $("amount").value="";$("title").value="";
      if(kind==="exchange"){$("fromAmount").value="";$("toAmount").value="";$("exchangeNote").value="";}
      toast("تم حفظ العملية — جاهز للعملية التالية","success");
      const focusTarget=kind==="exchange"?$("fromAmount"):$("amount");
