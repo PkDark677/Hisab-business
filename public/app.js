@@ -136,9 +136,10 @@ async function executeDeleteCommand(){
 async function renderHistory(reset=true){
   if(!state)return;
   const requestId=++historyRequestId;
-  if(reset){historyRows=[];historyOffset=0;$("allTransactions").innerHTML='<div class="empty">جارٍ تحميل العمليات...</div>';}
+  const loadMore=$("loadMoreTransactions");
+  if(reset){historyRows=[];historyOffset=0;$("allTransactions").innerHTML='<div class="empty">جارٍ تحميل العمليات...</div>';if(loadMore)loadMore.hidden=true;}
   const params=new URLSearchParams({q:$("search").value.trim(),kind:$("filterKind").value,from:$("filterFrom").value,to:$("filterTo").value,currency:$("filterCurrency").value,wallet:$("filterWallet").value,min:$("filterMin").value,max:$("filterMax").value,limit:"50",offset:String(historyOffset)});
-  const loadMore=$("loadMoreTransactions");if(loadMore)loadMore.disabled=true;
+  if(loadMore)loadMore.disabled=true;
   try{
     const data=await api("/api/transactions/history?"+params.toString());
     if(requestId!==historyRequestId)return;
