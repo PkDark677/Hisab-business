@@ -64,6 +64,14 @@ function safeEqual(a, b) {
   return aa.length === bb.length && crypto.timingSafeEqual(aa, bb);
 }
 
+function validDateOnly(value) {
+  if (value === null) return true;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 function auth(req, res, next) {
   if (req.path === "/api/health") return next();
   const expected = process.env.APP_PASSWORD;
@@ -114,7 +122,7 @@ app.post("/api/insights", async (req, res, next) => {
 
     const from = req.body?.from || null;
     const to = req.body?.to || null;
-    const validDate = value => value === null || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)));
+    const validDate = validDateOnly;
     if (!validDate(from) || !validDate(to)) return res.status(400).json({ error: "نطاق التاريخ غير صحيح." });
     if (from && to && from > to) return res.status(400).json({ error: "تاريخ البداية يجب أن يسبق تاريخ النهاية." });
 
@@ -344,7 +352,7 @@ app.get("/api/transactions/history", async (req, res, next) => {
     const max = req.query.max === "" || req.query.max == null ? null : Number(req.query.max);
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
     const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
-    const validDate = value => value === null || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)));
+    const validDate = validDateOnly;
     if (!validDate(from) || !validDate(to) || (from && to && from > to)) {
       return res.status(400).json({ error: "نطاق التاريخ غير صحيح." });
     }
@@ -377,6 +385,9 @@ app.get("/api/transactions/summary", async (req, res, next) => {
     const wallet=String(req.query.wallet||"");
     const min=req.query.min===""||req.query.min==null?null:Number(req.query.min);
     const max=req.query.max===""||req.query.max==null?null:Number(req.query.max);
+    if(!validDateOnly(from)||!validDateOnly(to)||(from&&to&&from>to))return res.status(400).json({error:"نطاق التاريخ غير صحيح."});
+    if((min!==null&&(!Number.isFinite(min)||min<0))||(max!==null&&(!Number.isFinite(max)||max<0))||(min!==null&&max!==null&&min>max))return res.status(400).json({error:"نطاق المبلغ غير صحيح."});
+    if(!["","syp","usd"].includes(currency)||!["","cash","sham"].includes(wallet))return res.status(400).json({error:"نوع الحساب أو العملة غير صحيح."});
     const result=await pool.query(`
       WITH matched AS (
         SELECT t.id FROM transactions t
