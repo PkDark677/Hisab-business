@@ -92,7 +92,8 @@ async function fetchInsights(){
 function lockInsights(){insightsPassword="";$("insightsPassword").value="";$("insightsContent").hidden=true;$("insightsLock").hidden=false;}
 function renderLists(){
   const html=state.transactions.slice(0,5).map(txHtml).join("")||'<div class="empty">لا توجد عمليات بعد</div>';
-  $("recent").innerHTML=html;renderHistory();
+  $("recent").innerHTML=html;
+  if($("history").classList.contains("active"))renderHistory(true);
 }
 let summaryRequestId=0, summaryTimer=null;
 function scheduleSearchTotals(){clearTimeout(summaryTimer);summaryTimer=setTimeout(updateSearchTotals,350);}
