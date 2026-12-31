@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 let state = null, editing = false, insightsPassword = "", fastModeActive = false, toastTimer = null;
-let historyRows = [], historyOffset = 0, historyTotal = 0, historyRequestId = 0, historySearchTimer = null;
+let historyRows = [], historyOffset = 0, historyTotal = 0, historyRequestId = 0, historySearchTimer = null, loadRequestId = 0, savingTransaction = false, exchangeSaving = false;
 const accountNames = {cash_syp:"النقدية ل.س",cash_usd:"النقدية $",sham_syp:"شام كاش ل.س",sham_usd:"شام كاش $",receivable_syp:"دين لنا ل.س",receivable_usd:"دين لنا $",payable_syp:"دين علينا ل.س",payable_usd:"دين علينا $"};
 const kindNames = {accessories:"إكسسوارات",sham:"شام كاش",loan:"دين",balance:"رصيد تطبيقات / سيريتل",printing:"طباعة",repair:"صيانة موبايلات",endelus:"حوالة أندلس",other:"عملية أخرى",exchange:"صرف عملات"};
 const fmt = n => new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(Number(n||0));
@@ -152,8 +152,11 @@ async function renderHistory(reset=true){
   finally{if(requestId===historyRequestId&&loadMore)loadMore.disabled=false;}
 }
 async function load(){
-  state=await api("/api/bootstrap");renderBalances();renderLists();
-  if(!state.hasSetup)$("setupDialog").showModal();
+  const requestId=++loadRequestId;
+  const nextState=await api("/api/bootstrap");
+  if(requestId!==loadRequestId)return;
+  state=nextState;renderBalances();renderLists();
+  if(!state.hasSetup&&!$("setupDialog").open)$("setupDialog").showModal();
 }
 const directions={
  accessories:[["in","بيع"],["out","شراء"]],
@@ -198,6 +201,9 @@ function openEdit(id){
 }
 async function saveTransaction(e){
  e.preventDefault();
+ if(savingTransaction)return;
+ savingTransaction=true;
+ const saveButton=$("saveTransaction");if(saveButton)saveButton.disabled=true;
  const kind=$("kind").value;
  const b={kind,title:$("title").value,note:"",direction:$("direction").value,amount:parseMoneyInput($("amount").value),currency:$("currency").value,wallet:$("wallet").value};
  if(kind==="exchange")Object.assign(b,{fromWallet:$("fromWallet").value,fromCurrency:$("fromCurrency").value,fromAmount:parseMoneyInput($("fromAmount").value),toWallet:$("toWallet").value,toCurrency:$("toCurrency").value,toAmount:parseMoneyInput($("toAmount").value)});
@@ -218,6 +224,7 @@ async function saveTransaction(e){
    }
    load().catch(err=>toast("تم الحفظ، لكن تعذر تحديث الأرصدة: "+err.message,"warning"));
  }catch(err){toast(err.message)}
+ finally{savingTransaction=false;if(saveButton)saveButton.disabled=false;}
 }
 async function deleteTx(id){
  if(!confirm("هل تريد حذف هذه العملية؟ سيتم تحديث الأرصدة تلقائياً."))return;
@@ -296,8 +303,10 @@ function updateExchangeEstimate(){
 }
 ["fromCurrency","toCurrency","fromAmount"].forEach(id=>$(id).addEventListener("input",updateExchangeEstimate));
 $("doExchange").onclick=async()=>{
- const b={kind:"exchange",title:"صرف عملات",note:$("exchangeNote").value,fromWallet:$("fromWallet").value,fromCurrency:$("fromCurrency").value,fromAmount:Number($("fromAmount").value),toWallet:$("toWallet").value,toCurrency:$("toCurrency").value,toAmount:Number($("toAmount").value)};
- b.fromAmount=parseMoneyInput($("fromAmount").value);b.toAmount=parseMoneyInput($("toAmount").value);try{await api("/api/transactions",{method:"POST",body:JSON.stringify(b)});$("exchangeNote").value="";$("fromAmount").value="";$("toAmount").value="";load().catch(err=>toast("تم الحفظ، لكن تعذر تحديث الأرصدة: "+err.message,"warning"));toast("تم تسجيل عملية الصرف")}catch(e){toast(e.message)}
+ if(exchangeSaving)return;exchangeSaving=true;$("doExchange").disabled=true;
+ const b={kind:"exchange",title:"صرف عملات",note:$("exchangeNote").value,fromWallet:$("fromWallet").value,fromCurrency:$("fromCurrency").value,fromAmount:parseMoneyInput($("fromAmount").value),toWallet:$("toWallet").value,toCurrency:$("toCurrency").value,toAmount:parseMoneyInput($("toAmount").value)};
+ try{await api("/api/transactions",{method:"POST",body:JSON.stringify(b)});$("exchangeNote").value="";$("fromAmount").value="";$("toAmount").value="";load().catch(err=>toast("تم الحفظ، لكن تعذر تحديث الأرصدة: "+err.message,"warning"));toast("تم تسجيل عملية الصرف")}catch(e){toast(e.message)}
+ finally{exchangeSaving=false;$("doExchange").disabled=false;}
 };
 $("setupForm").onsubmit=async e=>{
  e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());for(const key of Object.keys(data))data[key]=parseMoneyInput(data[key]);
