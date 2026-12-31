@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS postings (
   amount NUMERIC(20,2) NOT NULL
 );
 CREATE INDEX IF NOT EXISTS postings_account_idx ON postings(account);
+CREATE INDEX IF NOT EXISTS postings_transaction_idx ON postings(transaction_id);
 CREATE INDEX IF NOT EXISTS transactions_created_idx ON transactions(created_at DESC);
 `;
 
@@ -83,7 +84,7 @@ app.use(express.static("public"));
 async function getState() {
   const [openingRows, postingRows, settingRows, txRows] = await Promise.all([
     pool.query("SELECT account, amount FROM opening_balances"),
-    pool.query("SELECT account, amount FROM postings"),
+    pool.query("SELECT account, SUM(amount)::text AS amount FROM postings GROUP BY account"),
     pool.query("SELECT key, value FROM settings"),
     pool.query(`SELECT t.id,t.kind,t.title,t.note,t.details,t.created_at,
       COALESCE(json_agg(json_build_object('account',p.account,'amount',p.amount))
