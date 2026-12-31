@@ -59,7 +59,8 @@ const kindColors={accessories:"violet",sham:"cyan",loan:"amber",balance:"blue",p
 function txHtml(tx){
   const d=new Date(tx.created_at).toLocaleString("ar",{dateStyle:"medium",timeStyle:"short"});
   const icon=kindIcons[tx.kind]||kindIcons.other, color=kindColors[tx.kind]||"slate";
-  return `<article class="tx"><div class="tx-kind-icon ${color}"><svg class="ui-icon"><use href="#${icon}"/></svg></div><div class="tx-main"><div class="tx-title">${esc(tx.title)}</div><div class="tx-meta">${kindNames[tx.kind]||esc(tx.kind)} · ${d}${tx.note?` · ${esc(tx.note)}`:""}</div><div class="tx-actions"><button class="small-btn" data-edit="${tx.id}">تعديل</button><button class="small-btn" data-delete="${tx.id}">حذف</button></div></div><div class="tx-amount">${txAmount(tx)}</div></article>`;
+  const displayTitle=tx.title===tx.kind?"بدون وصف":tx.title;
+  return `<article class="tx"><div class="tx-kind-icon ${color}"><svg class="ui-icon"><use href="#${icon}"/></svg></div><div class="tx-main"><div class="tx-title">${esc(displayTitle)}</div><div class="tx-meta">${kindNames[tx.kind]||esc(tx.kind)} · ${d}${tx.note?` · ${esc(tx.note)}`:""}</div><div class="tx-actions"><button class="small-btn" data-edit="${tx.id}">تعديل</button><button class="small-btn" data-delete="${tx.id}">حذف</button></div></div><div class="tx-amount">${txAmount(tx)}</div></article>`;
 }
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 const insightKindNames={...kindNames};
@@ -184,7 +185,7 @@ function openEdit(id){
  // Editing an existing ledger movement is supported for standard single-account operations.
  // For complex paired postings, load the recorded movement values conservatively.
  editing=true;$("transactionForm").reset();$("editId").value=id;$("transactionHeading").textContent="تعديل العملية";
- $("kind").value=tx.kind;updateDirections();$("title").value=tx.title;
+ $("kind").value=tx.kind;updateDirections();$("title").value=tx.title===tx.kind?"":tx.title;
  const p=tx.postings.find(x=>x.account.startsWith("cash_")||x.account.startsWith("sham_"));
  if(tx.kind==="sham"){$("direction").value=(p&&p.amount>0)?"customer_buys":"shop_buys";$("currency").value=p?.account.endsWith("usd")?"usd":"syp";$("amount").value=Math.abs(p?.amount||0)}
  else if(tx.kind==="loan"){
