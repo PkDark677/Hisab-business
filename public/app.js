@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 let state = null, editing = false, insightsPassword = "", fastModeActive = false, toastTimer = null;
-let historyRows = [], historyOffset = 0, historyTotal = 0, historyRequestId = 0, historySearchTimer = null, loadRequestId = 0, savingTransaction = false, exchangeSaving = false, activeCustomerId = null;
+let historyRows = [], customerHistoryRows = [], historyOffset = 0, historyTotal = 0, historyRequestId = 0, historySearchTimer = null, loadRequestId = 0, savingTransaction = false, exchangeSaving = false, activeCustomerId = null;
 const accountNames = {cash_syp:"النقدية ل.س",cash_usd:"النقدية $",sham_syp:"شام كاش ل.س",sham_usd:"شام كاش $",receivable_syp:"دين لنا ل.س",receivable_usd:"دين لنا $",payable_syp:"دين علينا ل.س",payable_usd:"دين علينا $"};
 const kindNames = {accessories:"إكسسوارات",sham:"شام كاش",loan:"دين",balance:"رصيد تطبيقات / سيريتل",printing:"طباعة",repair:"صيانة موبايلات",endelus:"حوالة أندلس",other:"عملية أخرى",exchange:"صرف عملات"};
 const fmt = n => new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(Number(n||0));
@@ -77,7 +77,7 @@ async function openCustomerAccount(id){
  $("customerTransactions").innerHTML='<div class="empty">جارٍ تحميل السجل...</div>';$("customerDialog").showModal();
  try{
   const data=await api("/api/customers/"+id+"/transactions");
-  if(activeCustomerId===id)$("customerTransactions").innerHTML=data.transactions.map(txHtml).join("")||'<div class="empty">لا توجد حركات لهذا الحساب</div>';
+  if(activeCustomerId===id){customerHistoryRows=data.transactions||[];$("customerTransactions").innerHTML=customerHistoryRows.map(txHtml).join("")||'<div class="empty">لا توجد حركات لهذا الحساب</div>';}
  }catch(e){$("customerTransactions").innerHTML='<div class="empty">تعذر تحميل السجل</div>';toast(e.message,"error");}
 }
 function startCustomerPayment(direction,currency){
@@ -98,7 +98,7 @@ function txHtml(tx){
   const d=new Date(tx.created_at).toLocaleString("ar",{dateStyle:"medium",timeStyle:"short"});
   const icon=kindIcons[tx.kind]||kindIcons.other, color=kindColors[tx.kind]||"slate";
   const displayTitle=tx.title===tx.kind?"بدون وصف":tx.title;
-  return `<article class="tx"><div class="tx-kind-icon ${color}"><svg class="ui-icon"><use href="#${icon}"/></svg></div><div class="tx-main"><div class="tx-title">${esc(displayTitle)}</div><div class="tx-meta">${kindNames[tx.kind]||esc(tx.kind)} · ${d}${tx.note?` · ${esc(tx.note)}`:""}</div><div class="tx-actions"><button class="small-btn" data-edit="${tx.id}">تعديل</button><button class="small-btn" data-delete="${tx.id}">حذف</button></div></div><div class="tx-amount">${txAmount(tx)}</div></article>`;
+  return `<article class="tx"><div class="tx-kind-icon ${color}"><svg class="ui-icon"><use href="#${icon}"/></svg></div><div class="tx-main"><div class="tx-title">${esc(displayTitle)}</div><div class="tx-meta">${kindNames[tx.kind]||esc(tx.kind)} · ${d}${tx.customer_name?` · حساب: ${esc(tx.customer_name)}`:""}${tx.note?` · ${esc(tx.note)}`:""}</div><div class="tx-actions"><button class="small-btn" data-edit="${tx.id}">تعديل</button><button class="small-btn" data-delete="${tx.id}">حذف</button></div></div><div class="tx-amount">${txAmount(tx)}</div></article>`;
 }
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 const insightKindNames={...kindNames};
@@ -223,7 +223,7 @@ function openNew(){
  $("kind").value="accessories";updateDirections();$("customerAccountSelect").value="";$("createCustomerAccount").checked=false;$("transactionDialog").showModal();
 }
 function openEdit(id){
- const tx=state.transactions.find(t=>t.id===id)||historyRows.find(t=>t.id===id);if(!tx)return;
+ const tx=state.transactions.find(t=>t.id===id)||historyRows.find(t=>t.id===id)||customerHistoryRows.find(t=>t.id===id);if(!tx)return;
  // Editing an existing ledger movement is supported for standard single-account operations.
  // For complex paired postings, load the recorded movement values conservatively.
  editing=true;$("transactionForm").reset();$("editId").value=id;$("transactionHeading").textContent="تعديل العملية";
@@ -279,7 +279,7 @@ document.addEventListener("click",e=>{
  const customer=e.target.closest("[data-customer-open]");if(customer)openCustomerAccount(Number(customer.dataset.customerOpen));
  const pay=e.target.closest("[data-customer-pay]");if(pay)startCustomerPayment(pay.dataset.customerPay,pay.dataset.customerCurrency);
  const go=e.target.closest("[data-goto]");if(go)showPage(go.dataset.goto);
- const ed=e.target.closest("[data-edit]");if(ed)openEdit(Number(ed.dataset.edit));
+ const ed=e.target.closest("[data-edit]");if(ed){if($("customerDialog").open)$("customerDialog").close();openEdit(Number(ed.dataset.edit));}
  const del=e.target.closest("[data-delete]");if(del)deleteTx(Number(del.dataset.delete));
 });
 $("resetData").onclick=async()=>{
