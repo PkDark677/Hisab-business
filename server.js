@@ -338,6 +338,7 @@ app.put("/api/transactions/:id", async (req, res) => {
     const existing=await client.query("SELECT customer_id FROM transactions WHERE id=$1 FOR UPDATE",[id]);
     let customerId=existing.rows[0].customer_id;
     if(kind==="loan"&&b.customerId)customerId=Number(b.customerId);
+    else if(kind==="loan"&&b.createCustomerAccount&&!customerId){const created=await resolveCustomer(client,b,kind,b.direction);customerId=created?.id||null;}
     if(kind!=="loan")customerId=null;
     if(customerId!==null){const c=await client.query("SELECT id FROM customers WHERE id=$1",[customerId]);if(!c.rowCount)throw new Error("حساب الزبون غير موجود");}
     if(kind==="loan"&&["collect","repay"].includes(b.direction))await validateCustomerPayment(client,customerId,b.direction,b.currency,Number(b.amount),id);
@@ -447,7 +448,7 @@ app.get("/api/transactions/summary", async (req, res, next) => {
       WITH matched AS (
         SELECT t.id FROM transactions t
         LEFT JOIN postings p ON p.transaction_id=t.id
-        WHERE ($1='' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%' OR t.kind ILIKE '%'||$1||'%' OR CASE t.kind WHEN 'accessories' THEN 'إكسسوارات' WHEN 'sham' THEN 'شام كاش' WHEN 'loan' THEN 'دين' WHEN 'balance' THEN 'رصيد تطبيقات / سيريتل' WHEN 'printing' THEN 'طباعة' WHEN 'repair' THEN 'صيانة موبايلات' WHEN 'endelus' THEN 'حوالة أندلس' WHEN 'exchange' THEN 'صرف عملات' ELSE 'عملية أخرى' END ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM postings ps WHERE ps.transaction_id=t.id AND ps.account ILIKE '%'||$1||'%'))
+        WHERE ($1='' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%' OR t.kind ILIKE '%'||$1||'%' OR CASE t.kind WHEN 'accessories' THEN 'إكسسوارات' WHEN 'sham' THEN 'شام كاش' WHEN 'loan' THEN 'دين' WHEN 'balance' THEN 'رصيد تطبيقات / سيريتل' WHEN 'printing' THEN 'طباعة' WHEN 'repair' THEN 'صيانة موبايلات' WHEN 'endelus' THEN 'حوالة أندلس' WHEN 'exchange' THEN 'صرف عملات' ELSE 'عملية أخرى' END ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM postings ps WHERE ps.transaction_id=t.id AND ps.account ILIKE '%'||$1||'%') OR EXISTS (SELECT 1 FROM customers c WHERE c.id=t.customer_id AND c.name ILIKE '%'||$1||'%'))
           AND ($2='' OR t.kind=$2)
           AND ($3::date IS NULL OR t.created_at >= $3::date)
           AND ($4::date IS NULL OR t.created_at < ($4::date + INTERVAL '1 day'))
