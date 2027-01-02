@@ -287,7 +287,7 @@ async function resolveCustomer(client,b,kind,direction){
  if(found.rowCount)return found.rows[0];
  if(b.createCustomerAccount){
   if(!["lend","borrow"].includes(direction))throw new Error("إنشاء الحساب متاح عند تسجيل دين جديد فقط");
-  const created=await client.query("INSERT INTO customers(name,normalized_name) VALUES($1,$2) RETURNING id,name",[name,normalized]);
+  const created=await client.query("INSERT INTO customers(name,normalized_name) VALUES($1,$2) ON CONFLICT(normalized_name) DO UPDATE SET name=customers.name RETURNING id,name",[name,normalized]);
   return created.rows[0];
  }
  return null;
@@ -340,6 +340,7 @@ app.put("/api/transactions/:id", async (req, res) => {
     if(kind==="loan"&&b.customerId)customerId=Number(b.customerId);
     if(kind!=="loan")customerId=null;
     if(customerId!==null){const c=await client.query("SELECT id FROM customers WHERE id=$1",[customerId]);if(!c.rowCount)throw new Error("حساب الزبون غير موجود");}
+    if(kind==="loan"&&["collect","repay"].includes(b.direction))await validateCustomerPayment(client,customerId,b.direction,b.currency,Number(b.amount),id);
     await client.query("UPDATE transactions SET kind=$1,title=$2,note=$3,details=$4,customer_id=$6,updated_at=NOW() WHERE id=$5",[kind,title,note,b.details||{},id,customerId]);
     await client.query("DELETE FROM postings WHERE transaction_id=$1", [id]);
     for (const p of postings) await client.query("INSERT INTO postings(transaction_id,account,amount) VALUES($1,$2,$3)", [id,p.account,p.amount]);
