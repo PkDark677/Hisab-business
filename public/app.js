@@ -234,6 +234,7 @@ function openEdit(id){
  else if(tx.kind==="loan"){
    const rec=tx.postings.find(x=>x.account.startsWith("receivable_")), pay=tx.postings.find(x=>x.account.startsWith("payable_"));
    $("direction").value=rec?(rec.amount>0?"lend":"collect"):(pay?(pay.amount>0?"borrow":"repay"):"lend");
+   $("saveAndCreateCustomerAccount").hidden=!["lend","borrow"].includes($("direction").value);
    const cur=(rec||pay||p)?.account.endsWith("usd")?"usd":"syp";$("currency").value=cur;$("amount").value=Math.abs((rec||pay)?.amount||0);
  } else if(tx.kind==="exchange"){
    const from=tx.postings.find(x=>x.amount<0),to=tx.postings.find(x=>x.amount>0);
