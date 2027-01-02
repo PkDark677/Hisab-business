@@ -85,7 +85,7 @@ function startCustomerPayment(direction,currency){
  $("customerDialog").close();editing=false;$("transactionForm").reset();$("editId").value="";
  $("transactionHeading").textContent="تسجيل سداد — "+c.name;$("kind").value="loan";updateDirections();
  $("direction").value=direction;$("currency").value=currency;$("customerAccountSelect").value=String(c.id);$("title").value=c.name;
- $("createCustomerAccount").checked=false;$("transactionDialog").showModal();
+ $("createCustomerAccount").checked=false;$("saveAndCreateCustomerAccount").hidden=true;$("transactionDialog").showModal();
 }
 
 function txAmount(tx){
