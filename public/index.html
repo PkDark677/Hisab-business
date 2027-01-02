@@ -52,6 +52,10 @@
           <article class="mini-card"><span>ديون للآخرين</span><strong id="receivable">0</strong><small>ل.س + $ حسب العملة</small></article>
           <article class="mini-card"><span>ديون علينا</span><strong id="payable">0</strong><small>ل.س + $ حسب العملة</small></article>
         </div>
+        <article class="panel customer-panel">
+          <div class="panel-heading"><div><span class="eyebrow">حسابات الزبائن</span><h3>ديون الزبائن</h3></div><span class="live-indicator" id="customerCount">0 حساب</span></div>
+          <div id="customerAccounts" class="customer-accounts"><div class="empty">لا توجد حسابات زبائن بعد</div></div>
+        </article>
         <div class="section-head lower"><div><span class="eyebrow">آخر التحديثات</span><h2>أحدث العمليات</h2></div><button class="text-btn" data-goto="history">عرض الكل</button></div>
         <div id="recent" class="transaction-list"></div>
       </section>
@@ -190,9 +194,23 @@
         <label>العملة<select id="currency"><option value="syp">ليرة سورية</option><option value="usd">دولار</option></select></label>
         <label>الحساب<select id="wallet"><option value="cash">النقدية</option><option value="sham">💳 شام كاش</option></select></label>
       </div>
+      <div id="loanCustomerFields" class="loan-customer-fields" hidden>
+        <label>حساب الزبون (لربط الدين أو تسجيل السداد)
+          <select id="customerAccountSelect"><option value="">بدون اختيار حساب</option></select>
+        </label>
+        <small class="muted">اكتب اسم الشخص في الوصف أو اختر حسابه. عند وجود حساب بالاسم نفسه سيتم ربط العملية به تلقائياً.</small>
+        <input id="createCustomerAccount" type="checkbox" hidden>
+      </div>
       <label>الوصف (اختياري)<input id="title" maxlength="120" placeholder="مثلاً: بيع شاحن أو تصليح شاشة"></label>
       <button class="primary full" type="submit" id="saveTransaction">حفظ العملية</button>
+      <button class="small-btn full create-customer-btn" type="button" id="saveAndCreateCustomerAccount" hidden>حفظ وإنشاء حساب لهذا الشخص</button>
     </form>
+  </dialog>
+  <dialog id="customerDialog" class="modal customer-dialog">
+    <div class="modal-head"><div><span class="eyebrow">حساب الزبون</span><h2 id="customerDialogName">الحساب</h2></div><button type="button" class="close" id="closeCustomerDialog">×</button></div>
+    <div id="customerBalances" class="customer-balance-grid"></div>
+    <div class="panel-heading"><h3>سجل جميع الحركات</h3></div>
+    <div id="customerTransactions" class="transaction-list"></div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"><span class="toast-mark" aria-hidden="true">✓</span><span class="toast-message"></span><span class="toast-cash" aria-hidden="true"></span></div>
   <script src="/app.js"></script>
