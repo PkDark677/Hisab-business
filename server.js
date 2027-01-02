@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS postings (
 CREATE INDEX IF NOT EXISTS postings_account_idx ON postings(account);
 CREATE INDEX IF NOT EXISTS postings_transaction_idx ON postings(transaction_id);
 CREATE INDEX IF NOT EXISTS transactions_created_idx ON transactions(created_at DESC);
+CREATE TABLE IF NOT EXISTS customers (
+ id BIGSERIAL PRIMARY KEY,
+ name TEXT NOT NULL,
+ normalized_name TEXT NOT NULL UNIQUE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS customer_id BIGINT REFERENCES customers(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS transactions_customer_idx ON transactions(customer_id,created_at DESC);
 `;
 
 async function initDb() {
@@ -90,15 +98,24 @@ app.use(auth);
 app.use(express.static("public"));
 
 async function getState() {
-  const [openingRows, postingRows, settingRows, txRows] = await Promise.all([
+  const [openingRows, postingRows, settingRows, txRows, customerRows] = await Promise.all([
     pool.query("SELECT account, amount FROM opening_balances"),
     pool.query("SELECT account, SUM(amount)::text AS amount FROM postings GROUP BY account"),
     pool.query("SELECT key, value FROM settings"),
-    pool.query(`SELECT t.id,t.kind,t.title,t.note,t.details,t.created_at,
+    pool.query(`SELECT t.id,t.kind,t.title,t.note,t.details,t.created_at,t.customer_id,c.name AS customer_name,
       COALESCE(json_agg(json_build_object('account',p.account,'amount',p.amount))
       FILTER (WHERE p.id IS NOT NULL),'[]') AS postings
       FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id
-      GROUP BY t.id ORDER BY t.created_at DESC,t.id DESC LIMIT 300`)
+      LEFT JOIN customers c ON c.id=t.customer_id
+      GROUP BY t.id,c.name ORDER BY t.created_at DESC,t.id DESC LIMIT 300`),
+    pool.query(`SELECT c.id,c.name,
+      COALESCE(SUM(CASE WHEN p.account='receivable_syp' THEN p.amount ELSE 0 END),0)::text AS receivable_syp,
+      COALESCE(SUM(CASE WHEN p.account='receivable_usd' THEN p.amount ELSE 0 END),0)::text AS receivable_usd,
+      COALESCE(SUM(CASE WHEN p.account='payable_syp' THEN p.amount ELSE 0 END),0)::text AS payable_syp,
+      COALESCE(SUM(CASE WHEN p.account='payable_usd' THEN p.amount ELSE 0 END),0)::text AS payable_usd
+      FROM customers c LEFT JOIN transactions t ON t.customer_id=c.id
+      LEFT JOIN postings p ON p.transaction_id=t.id
+      GROUP BY c.id ORDER BY c.name`)
   ]);
   const opening = Object.fromEntries(openingRows.rows.map(r => [r.account, Number(r.amount)]));
   const postings = postingRows.rows.map(r => ({ account: r.account, amount: Number(r.amount) }));
@@ -107,7 +124,8 @@ async function getState() {
     balances: sumBalances(opening, postings),
     opening,
     settings,
-    transactions: txRows.rows.map(r => ({ ...r, id: Number(r.id), postings: r.postings.map(p => ({...p, amount: Number(p.amount)})) }))
+    transactions: txRows.rows.map(r => ({ ...r, id: Number(r.id), customer_id:r.customer_id===null?null:Number(r.customer_id), postings: r.postings.map(p => ({...p, amount: Number(p.amount)})) })),
+    customers: customerRows.rows.map(r=>({...r,id:Number(r.id),receivable_syp:Number(r.receivable_syp),receivable_usd:Number(r.receivable_usd),payable_syp:Number(r.payable_syp),payable_usd:Number(r.payable_usd)}))
   };
 }
 
@@ -161,6 +179,17 @@ app.post("/api/insights", async (req, res, next) => {
 });
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
+app.get("/api/customers/:id/transactions",async(req,res,next)=>{
+ try{
+  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<=0)return res.status(400).json({error:"رقم الحساب غير صحيح"});
+  const customer=await pool.query("SELECT id,name FROM customers WHERE id=$1",[id]);if(!customer.rowCount)return res.status(404).json({error:"حساب الزبون غير موجود"});
+  const rows=await pool.query(`SELECT t.id,t.kind,t.title,t.note,t.created_at,t.customer_id,c.name AS customer_name,
+   COALESCE(json_agg(json_build_object('account',p.account,'amount',p.amount)) FILTER(WHERE p.id IS NOT NULL),'[]') AS postings
+   FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id LEFT JOIN customers c ON c.id=t.customer_id
+   WHERE t.customer_id=$1 GROUP BY t.id,c.name ORDER BY t.created_at DESC,t.id DESC`,[id]);
+  res.json({customer:customer.rows[0],transactions:rows.rows.map(r=>({...r,id:Number(r.id),postings:r.postings.map(p=>({...p,amount:Number(p.amount)}))}))});
+ }catch(e){next(e);}
+});
 app.get("/api/bootstrap", async (_req, res, next) => {
   try {
     const state = await getState();
@@ -175,6 +204,7 @@ app.post("/api/admin/reset", async (_req, res, next) => {
   try {
     await client.query("BEGIN");
     await client.query("DELETE FROM transactions");
+    await client.query("DELETE FROM customers");
     await client.query("UPDATE opening_balances SET amount=0");
     await client.query("UPDATE settings SET value='false' WHERE key='setup_completed'");
     await client.query("UPDATE settings SET value='0' WHERE key IN ('usd_syp_rate','usd_to_syp_rate','syp_to_usd_rate')");
@@ -245,31 +275,50 @@ async function insertTransaction(client, { kind, title, note, details, postings 
   return t.rows[0].id;
 }
 
+function normalizeCustomerName(value){return String(value||"").trim().replace(/\\s+/g," ").toLocaleLowerCase();}
+async function resolveCustomer(client,b,kind,direction){
+ if(kind!=="loan")return null;
+ const id=b.customerId?Number(b.customerId):null;
+ const name=validateText(b.customerName||b.title,120);
+ if(id!==null){if(!Number.isSafeInteger(id)||id<=0)throw new Error("حساب الزبون غير صحيح");const found=await client.query("SELECT id,name FROM customers WHERE id=$1",[id]);if(!found.rowCount)throw new Error("حساب الزبون غير موجود");return found.rows[0];}
+ const normalized=normalizeCustomerName(name);
+ if(!normalized){if(b.createCustomerAccount)throw new Error("اكتب اسم الشخص في الوصف أولاً");return null;}
+ const found=await client.query("SELECT id,name FROM customers WHERE normalized_name=$1",[normalized]);
+ if(found.rowCount)return found.rows[0];
+ if(b.createCustomerAccount){
+  if(!["lend","borrow"].includes(direction))throw new Error("إنشاء الحساب متاح عند تسجيل دين جديد فقط");
+  const created=await client.query("INSERT INTO customers(name,normalized_name) VALUES($1,$2) RETURNING id,name",[name,normalized]);
+  return created.rows[0];
+ }
+ return null;
+}
+async function validateCustomerPayment(client,customerId,direction,currency,amount){
+ if(!["collect","repay"].includes(direction))return;
+ if(!customerId)throw new Error("اختر حساب الزبون لتسجيل السداد");
+ const account=(direction==="collect"?"receivable_":"payable_")+currency;
+ const result=await client.query("SELECT COALESCE(SUM(p.amount),0)::text AS balance FROM postings p JOIN transactions t ON t.id=p.transaction_id WHERE t.customer_id=$1 AND p.account=$2",[customerId,account]);
+ const balance=Number(result.rows[0].balance);
+ if(balance<=0)throw new Error(direction==="collect"?"لا يوجد دين مستحق لهذا الزبون بهذه العملة":"لا يوجد مبلغ مستحق علينا لهذا الزبون بهذه العملة");
+ if(amount>balance+0.000001)throw new Error("المبلغ أكبر من الرصيد المستحق ("+balance+")");
+}
+
 app.post("/api/transactions", async (req, res) => {
-  const client = await pool.connect();
-  try {
-    const b = req.body || {};
-    const kind = validateText(b.kind, 40);
-    const title = validateText(b.title, 120) || kind;
-    const note = validateText(b.note, 500);
-    let postings;
-    if (kind === "sham") {
-      postings = makeShamPosting({ amount: b.amount, currency: b.currency, direction: b.direction });
-    } else if (kind === "loan") {
-      postings = makeLoanPosting({ amount: b.amount, currency: b.currency, direction: b.direction });
-    } else if (kind === "exchange") {
-      postings = makeExchangePosting(b);
-    } else {
-      postings = makeSimplePosting({ amount: b.amount, currency: b.currency, wallet: b.wallet || "cash", direction: b.direction });
-    }
-    await client.query("BEGIN");
-    const id = await insertTransaction(client, { kind, title, note, details: b.details || {}, postings });
-    await client.query("COMMIT");
-    res.json({ ok: true, id });
-  } catch (e) {
-    await client.query("ROLLBACK");
-    res.status(400).json({ error: e.message || "تعذر حفظ العملية" });
-  } finally { client.release(); }
+ const client=await pool.connect();
+ try{
+  const b=req.body||{},kind=validateText(b.kind,40),title=validateText(b.title,120)||kind,note=validateText(b.note,500),direction=String(b.direction||"");
+  let postings;
+  if(kind==="sham")postings=makeShamPosting({amount:b.amount,currency:b.currency,direction});
+  else if(kind==="loan")postings=makeLoanPosting({amount:b.amount,currency:b.currency,direction});
+  else if(kind==="exchange")postings=makeExchangePosting(b);
+  else postings=makeSimplePosting({amount:b.amount,currency:b.currency,wallet:b.wallet||"cash",direction});
+  await client.query("BEGIN");
+  const customer=await resolveCustomer(client,b,kind,direction);
+  if(kind==="loan"&&["collect","repay"].includes(direction))await validateCustomerPayment(client,customer?.id,direction,b.currency,Number(b.amount));
+  const tx=await client.query("INSERT INTO transactions(kind,title,note,details,customer_id) VALUES($1,$2,$3,$4,$5) RETURNING id",[kind,title,note,b.details||{},customer?.id||null]);
+  for(const p of postings){if(!ACCOUNTS.includes(p.account)||!Number.isFinite(Number(p.amount)))throw new Error("قيد مالي غير صحيح");await client.query("INSERT INTO postings(transaction_id,account,amount) VALUES($1,$2,$3)",[tx.rows[0].id,p.account,p.amount]);}
+  await client.query("COMMIT");res.json({ok:true,id:Number(tx.rows[0].id),customerId:customer?.id||null});
+ }catch(e){await client.query("ROLLBACK");res.status(400).json({error:e.message||"تعذر حفظ العملية"});}
+ finally{client.release();}
 });
 
 app.put("/api/transactions/:id", async (req, res) => {
@@ -286,7 +335,12 @@ app.put("/api/transactions/:id", async (req, res) => {
     await client.query("BEGIN");
     const exists = await client.query("SELECT id FROM transactions WHERE id=$1 FOR UPDATE", [id]);
     if (!exists.rowCount) throw new Error("العملية غير موجودة");
-    await client.query("UPDATE transactions SET kind=$1,title=$2,note=$3,details=$4,updated_at=NOW() WHERE id=$5", [kind,title,note,b.details || {},id]);
+    const existing=await client.query("SELECT customer_id FROM transactions WHERE id=$1 FOR UPDATE",[id]);
+    let customerId=existing.rows[0].customer_id;
+    if(kind==="loan"&&b.customerId)customerId=Number(b.customerId);
+    if(kind!=="loan")customerId=null;
+    if(customerId!==null){const c=await client.query("SELECT id FROM customers WHERE id=$1",[customerId]);if(!c.rowCount)throw new Error("حساب الزبون غير موجود");}
+    await client.query("UPDATE transactions SET kind=$1,title=$2,note=$3,details=$4,customer_id=$6,updated_at=NOW() WHERE id=$5",[kind,title,note,b.details||{},id,customerId]);
     await client.query("DELETE FROM postings WHERE transaction_id=$1", [id]);
     for (const p of postings) await client.query("INSERT INTO postings(transaction_id,account,amount) VALUES($1,$2,$3)", [id,p.account,p.amount]);
     await client.query("COMMIT");
@@ -323,7 +377,7 @@ app.get("/api/transactions/export.csv", async (_req, res, next) => {
       LEFT JOIN postings p ON p.transaction_id = t.id
       ORDER BY t.created_at ASC, t.id ASC, p.id ASC
     `);
-    const headers = ["رقم العملية", "التاريخ", "النوع", "الوصف", "ملاحظة", "الحساب", "المبلغ"];
+    const headers = ["رقم العملية","التاريخ","النوع","الوصف","اسم الحساب","ملاحظة","الحساب","المبلغ"];
     const rows = result.rows.map(row => [
       csvCell(row.id, false),
       csvCell(new Date(row.created_at).toISOString(), false),
@@ -365,7 +419,7 @@ app.get("/api/transactions/history", async (req, res, next) => {
       return res.status(400).json({ error: "نوع الحساب أو العملة غير صحيح." });
     }
     const params = [q, kind, from, to, currency, wallet, min, max];
-    const where = "($1 = '' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%' OR t.kind ILIKE '%'||$1||'%' OR CASE t.kind WHEN 'accessories' THEN 'إكسسوارات' WHEN 'sham' THEN 'شام كاش' WHEN 'loan' THEN 'دين' WHEN 'balance' THEN 'رصيد تطبيقات / سيريتل' WHEN 'printing' THEN 'طباعة' WHEN 'repair' THEN 'صيانة موبايلات' WHEN 'endelus' THEN 'حوالة أندلس' WHEN 'exchange' THEN 'صرف عملات' ELSE 'عملية أخرى' END ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM postings ps WHERE ps.transaction_id=t.id AND ps.account ILIKE '%'||$1||'%')) AND ($2 = '' OR t.kind = $2) AND ($3::date IS NULL OR t.created_at >= $3::date) AND ($4::date IS NULL OR t.created_at < ($4::date + INTERVAL '1 day')) AND ($5 = '' OR EXISTS (SELECT 1 FROM postings pc WHERE pc.transaction_id=t.id AND pc.account LIKE '%'||$5)) AND ($6 = '' OR EXISTS (SELECT 1 FROM postings pw WHERE pw.transaction_id=t.id AND pw.account LIKE $6||'_%')) GROUP BY t.id HAVING ($7::numeric IS NULL OR MAX(ABS(p.amount)) >= $7) AND ($8::numeric IS NULL OR MAX(ABS(p.amount)) <= $8)";
+    const where = "($1 = '' OR t.title ILIKE '%'||$1||'%' OR t.note ILIKE '%'||$1||'%' OR t.kind ILIKE '%'||$1||'%' OR CASE t.kind WHEN 'accessories' THEN 'إكسسوارات' WHEN 'sham' THEN 'شام كاش' WHEN 'loan' THEN 'دين' WHEN 'balance' THEN 'رصيد تطبيقات / سيريتل' WHEN 'printing' THEN 'طباعة' WHEN 'repair' THEN 'صيانة موبايلات' WHEN 'endelus' THEN 'حوالة أندلس' WHEN 'exchange' THEN 'صرف عملات' ELSE 'عملية أخرى' END ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM postings ps WHERE ps.transaction_id=t.id AND ps.account ILIKE '%'||$1||'%') OR EXISTS (SELECT 1 FROM customers c WHERE c.id=t.customer_id AND c.name ILIKE '%'||$1||'%')) AND ($2 = '' OR t.kind = $2) AND ($3::date IS NULL OR t.created_at >= $3::date) AND ($4::date IS NULL OR t.created_at < ($4::date + INTERVAL '1 day')) AND ($5 = '' OR EXISTS (SELECT 1 FROM postings pc WHERE pc.transaction_id=t.id AND pc.account LIKE '%'||$5)) AND ($6 = '' OR EXISTS (SELECT 1 FROM postings pw WHERE pw.transaction_id=t.id AND pw.account LIKE $6||'_%')) GROUP BY t.id HAVING ($7::numeric IS NULL OR MAX(ABS(p.amount)) >= $7) AND ($8::numeric IS NULL OR MAX(ABS(p.amount)) <= $8)";
     const [countResult, pageResult] = await Promise.all([
       pool.query("SELECT COUNT(*)::int AS total FROM (SELECT t.id FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE " + where + ") matched", params),
       pool.query("SELECT t.id,t.kind,t.title,t.note,t.details,t.created_at, COALESCE(json_agg(json_build_object('account',p.account,'amount',p.amount)) FILTER (WHERE p.id IS NOT NULL),'[]') AS postings FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE t.id IN (SELECT matched.id FROM (SELECT t.id,t.created_at FROM transactions t LEFT JOIN postings p ON p.transaction_id=t.id WHERE " + where + ") matched ORDER BY matched.created_at DESC,matched.id DESC LIMIT $9 OFFSET $10) GROUP BY t.id ORDER BY t.created_at DESC,t.id DESC", [...params, limit, offset])
