@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 let state = null, editing = false, insightsPassword = "", fastModeActive = false, toastTimer = null;
-let historyRows = [], historyOffset = 0, historyTotal = 0, historyRequestId = 0, historySearchTimer = null, loadRequestId = 0, savingTransaction = false, exchangeSaving = false;
+let historyRows = [], historyOffset = 0, historyTotal = 0, historyRequestId = 0, historySearchTimer = null, loadRequestId = 0, savingTransaction = false, exchangeSaving = false, activeCustomerId = null;
 const accountNames = {cash_syp:"النقدية ل.س",cash_usd:"النقدية $",sham_syp:"شام كاش ل.س",sham_usd:"شام كاش $",receivable_syp:"دين لنا ل.س",receivable_usd:"دين لنا $",payable_syp:"دين علينا ل.س",payable_usd:"دين علينا $"};
 const kindNames = {accessories:"إكسسوارات",sham:"شام كاش",loan:"دين",balance:"رصيد تطبيقات / سيريتل",printing:"طباعة",repair:"صيانة موبايلات",endelus:"حوالة أندلس",other:"عملية أخرى",exchange:"صرف عملات"};
 const fmt = n => new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(Number(n||0));
@@ -53,6 +53,41 @@ function renderBalances(){
   $("payable").textContent=`${fmt(b.payable_syp)} ل.س  ·  ${fmt(b.payable_usd)} $`;
   $("usdToSypRate").value=state.settings.usd_to_syp_rate||state.settings.usd_syp_rate||"";$("sypToUsdRate").value=state.settings.syp_to_usd_rate||state.settings.usd_syp_rate||"";
 }
+function renderCustomerAccounts(){
+ const customers=state.customers||[];
+ $("customerCount").textContent=fmt(customers.length)+" حساب";
+ $("customerAccounts").innerHTML=customers.map(c=>{
+  const parts=[];
+  if(c.receivable_syp>0||c.receivable_usd>0)parts.push("له علينا: "+fmt(c.receivable_syp)+" ل.س · "+fmt(c.receivable_usd)+" $");
+  if(c.payable_syp>0||c.payable_usd>0)parts.push("لنا عليه: "+fmt(c.payable_syp)+" ل.س · "+fmt(c.payable_usd)+" $");
+  return `<button type="button" class="customer-card" data-customer-open="${c.id}"><strong>${esc(c.name)}</strong><span>${parts.join(" | ")||"الرصيد مسدد بالكامل"}</span></button>`;
+ }).join("")||'<div class="empty">لا توجد حسابات زبائن بعد</div>';
+ const select=$("customerAccountSelect"),current=select.value;
+ select.innerHTML='<option value="">بدون اختيار حساب</option>'+customers.map(c=>{
+  const summary=[c.receivable_syp>0?fmt(c.receivable_syp)+" ل.س لنا":"",c.receivable_usd>0?fmt(c.receivable_usd)+" $ لنا":"",c.payable_syp>0?fmt(c.payable_syp)+" ل.س علينا":"",c.payable_usd>0?fmt(c.payable_usd)+" $ علينا":""].filter(Boolean).join(" · ");
+  return `<option value="${c.id}">${esc(c.name)} — ${summary||"مسدد"}</option>`;
+ }).join("");
+ if(current&&customers.some(c=>String(c.id)===current))select.value=current;
+}
+async function openCustomerAccount(id){
+ const c=(state.customers||[]).find(x=>x.id===id);if(!c)return;
+ activeCustomerId=id;$("customerDialogName").textContent=c.name;
+ const entries=[["دين لنا — ل.س",c.receivable_syp,"collect","syp"],["دين لنا — دولار",c.receivable_usd,"collect","usd"],["دين علينا — ل.س",c.payable_syp,"repay","syp"],["دين علينا — دولار",c.payable_usd,"repay","usd"]];
+ $("customerBalances").innerHTML=entries.map(([label,value,direction,currency])=>`<div class="customer-balance"><span>${label}</span><strong>${fmt(value)} ${currency==="usd"?"$":"ل.س"}</strong>${value>0?`<button type="button" class="small-btn" data-customer-pay="${direction}" data-customer-currency="${currency}">تسجيل سداد</button>`:""}</div>`).join("");
+ $("customerTransactions").innerHTML='<div class="empty">جارٍ تحميل السجل...</div>';$("customerDialog").showModal();
+ try{
+  const data=await api("/api/customers/"+id+"/transactions");
+  if(activeCustomerId===id)$("customerTransactions").innerHTML=data.transactions.map(txHtml).join("")||'<div class="empty">لا توجد حركات لهذا الحساب</div>';
+ }catch(e){$("customerTransactions").innerHTML='<div class="empty">تعذر تحميل السجل</div>';toast(e.message,"error");}
+}
+function startCustomerPayment(direction,currency){
+ const c=(state.customers||[]).find(x=>x.id===activeCustomerId);if(!c)return;
+ $("customerDialog").close();editing=false;$("transactionForm").reset();$("editId").value="";
+ $("transactionHeading").textContent="تسجيل سداد — "+c.name;$("kind").value="loan";updateDirections();
+ $("direction").value=direction;$("currency").value=currency;$("customerAccountSelect").value=String(c.id);$("title").value=c.name;
+ $("createCustomerAccount").checked=false;$("transactionDialog").showModal();
+}
+
 function txAmount(tx){
   const cash=tx.postings.filter(p=>p.account.startsWith("cash_")||p.account.startsWith("sham_"));
   return cash.map(p=>`${p.amount>0?"+":"−"}${fmt(Math.abs(p.amount))} ${p.account.endsWith("usd")?"$":"ل.س"}`).join(" / ");
@@ -160,7 +195,7 @@ async function load(){
   const requestId=++loadRequestId;
   const nextState=await api("/api/bootstrap");
   if(requestId!==loadRequestId)return;
-  state=nextState;renderBalances();renderLists();
+  state=nextState;renderBalances();renderCustomerAccounts();renderLists();
   if(!state.hasSetup&&!$("setupDialog").open)$("setupDialog").showModal();
 }
 const directions={
@@ -179,10 +214,13 @@ function updateDirections(){
  $("wallet").disabled=kind==="sham"||kind==="loan";
  $("normalFields").style.display=kind==="exchange"?"none":"grid";
  $("directionLabel").style.display=kind==="exchange"?"none":"flex";
+ $("loanCustomerFields").hidden=kind!=="loan";
+ $("saveAndCreateCustomerAccount").hidden=kind!=="loan"||!["lend","borrow"].includes($("direction").value);
+ if(kind!=="loan")$("createCustomerAccount").checked=false;
 }
 function openNew(){
  editing=false;$("transactionForm").reset();$("editId").value="";$("transactionHeading").textContent="عملية جديدة";
- $("kind").value="accessories";updateDirections();$("transactionDialog").showModal();
+ $("kind").value="accessories";updateDirections();$("customerAccountSelect").value="";$("createCustomerAccount").checked=false;$("transactionDialog").showModal();
 }
 function openEdit(id){
  const tx=state.transactions.find(t=>t.id===id)||historyRows.find(t=>t.id===id);if(!tx)return;
@@ -190,6 +228,7 @@ function openEdit(id){
  // For complex paired postings, load the recorded movement values conservatively.
  editing=true;$("transactionForm").reset();$("editId").value=id;$("transactionHeading").textContent="تعديل العملية";
  $("kind").value=tx.kind;updateDirections();$("title").value=tx.title===tx.kind?"":tx.title;
+ if(tx.kind==="loan")$("customerAccountSelect").value=tx.customer_id?String(tx.customer_id):"";
  const p=tx.postings.find(x=>x.account.startsWith("cash_")||x.account.startsWith("sham_"));
  if(tx.kind==="sham"){$("direction").value=(p&&p.amount>0)?"customer_buys":"shop_buys";$("currency").value=p?.account.endsWith("usd")?"usd":"syp";$("amount").value=Math.abs(p?.amount||0)}
  else if(tx.kind==="loan"){
@@ -208,9 +247,9 @@ async function saveTransaction(e){
  e.preventDefault();
  if(savingTransaction)return;
  savingTransaction=true;
- const saveButton=$("saveTransaction");if(saveButton)saveButton.disabled=true;
+ const saveButton=$("saveTransaction"),createButton=$("saveAndCreateCustomerAccount");if(saveButton)saveButton.disabled=true;if(createButton)createButton.disabled=true;
  const kind=$("kind").value;
- const b={kind,title:$("title").value,note:"",direction:$("direction").value,amount:parseMoneyInput($("amount").value),currency:$("currency").value,wallet:$("wallet").value};
+ const b={kind,title:$("title").value,customerName:$("title").value,customerId:kind==="loan"&&$("customerAccountSelect").value?Number($("customerAccountSelect").value):null,createCustomerAccount:kind==="loan"&&$("createCustomerAccount").checked,note:"",direction:$("direction").value,amount:parseMoneyInput($("amount").value),currency:$("currency").value,wallet:$("wallet").value};
  if(kind==="exchange")Object.assign(b,{fromWallet:$("fromWallet").value,fromCurrency:$("fromCurrency").value,fromAmount:parseMoneyInput($("fromAmount").value),toWallet:$("toWallet").value,toCurrency:$("toCurrency").value,toAmount:parseMoneyInput($("toAmount").value)});
  try{
    const id=$("editId").value;
@@ -229,7 +268,7 @@ async function saveTransaction(e){
    }
    load().catch(err=>toast("تم الحفظ، لكن تعذر تحديث الأرصدة: "+err.message,"warning"));
  }catch(err){toast(err.message)}
- finally{savingTransaction=false;if(saveButton)saveButton.disabled=false;}
+ finally{savingTransaction=false;if(saveButton)saveButton.disabled=false;if(createButton)createButton.disabled=false;}
 }
 async function deleteTx(id){
  if(!confirm("هل تريد حذف هذه العملية؟ سيتم تحديث الأرصدة تلقائياً."))return;
@@ -237,6 +276,8 @@ async function deleteTx(id){
 }
 document.addEventListener("click",e=>{
  const tab=e.target.closest("[data-page]");if(tab)showPage(tab.dataset.page);
+ const customer=e.target.closest("[data-customer-open]");if(customer)openCustomerAccount(Number(customer.dataset.customerOpen));
+ const pay=e.target.closest("[data-customer-pay]");if(pay)startCustomerPayment(pay.dataset.customerPay,pay.dataset.customerCurrency);
  const go=e.target.closest("[data-goto]");if(go)showPage(go.dataset.goto);
  const ed=e.target.closest("[data-edit]");if(ed)openEdit(Number(ed.dataset.edit));
  const del=e.target.closest("[data-delete]");if(del)deleteTx(Number(del.dataset.delete));
@@ -265,7 +306,10 @@ $("transactionDialog").addEventListener("close",()=>{
   document.body.classList.remove("fast-mode");
 });
 $("transactionDialog").addEventListener("cancel",()=>{fastModeActive=false;document.body.classList.remove("fast-mode");});
-$("kind").onchange=updateDirections;$("closeDialog").onclick=()=>$("transactionDialog").close();
+$("kind").onchange=updateDirections;$("direction").onchange=()=>{$("saveAndCreateCustomerAccount").hidden=$("kind").value!=="loan"||!["lend","borrow"].includes($("direction").value);};$("closeDialog").onclick=()=>$("transactionDialog").close();
+$("customerAccountSelect").onchange=()=>{const c=(state?.customers||[]).find(x=>x.id===Number($("customerAccountSelect").value));if(c)$("title").value=c.name;};
+$("saveAndCreateCustomerAccount").onclick=()=>{if($("kind").value!=="loan"||!["lend","borrow"].includes($("direction").value)){toast("إنشاء الحساب متاح عند تسجيل دين جديد","error");return;}if(!$("title").value.trim()){toast("اكتب اسم الشخص في الوصف أولاً","error");$("title").focus();return;}$("createCustomerAccount").checked=true;$("transactionForm").requestSubmit();};
+$("closeCustomerDialog").onclick=()=>$("customerDialog").close();
 $("transactionForm").onsubmit=saveTransaction;
 ["search","filterKind","filterFrom","filterTo","filterCurrency","filterWallet","filterMin","filterMax"].forEach(id=>$(id).addEventListener("input",()=>{clearTimeout(historySearchTimer);historySearchTimer=setTimeout(()=>renderHistory(true),250);}));
 $("loadMoreTransactions").onclick=()=>renderHistory(false);
